@@ -26,7 +26,8 @@ The app turns off Android's backup, so that sign-ins are not copied to the cloud
 
 | Permission | Purpose |
 | --- | --- |
-| `INTERNET` and `ACCESS_NETWORK_STATE` | Talking to the services |
+| `INTERNET` | Talking to the services |
+| `ACCESS_NETWORK_STATE` | Knowing whether there is a network and whether it is metered |
 | `ACCESS_LOCAL_NETWORK` | Reaching a server at home on Android 17 and later |
 | `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_MEDIA_PLAYBACK` | Playing while the app is off screen |
 | `WAKE_LOCK` | Keeping the device awake during playback |

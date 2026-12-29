@@ -43,6 +43,10 @@ import org.sonorahq.sonora.core.SignInPrompt
 import org.sonorahq.sonora.core.SignInPrompts
 import org.sonorahq.sonora.core.SignInRequest
 import org.sonorahq.sonora.core.Sonora
+import org.sonorahq.sonora.core.StreamAsk
+import org.sonorahq.sonora.core.StreamFormat
+import org.sonorahq.sonora.core.StreamLevel
+import org.sonorahq.sonora.core.StreamNetwork
 import org.sonorahq.sonora.core.Together
 import org.sonorahq.sonora.core.Track
 import org.sonorahq.sonora.model.NativeHost
@@ -52,6 +56,9 @@ const val SPOTIFY = "spotify"
 const val SUBSONIC = "subsonic"
 private const val TAG = "Harmonica"
 private const val CHOSEN = "account"
+private const val SPARING = "sparing"
+/** The highest bitrate a Subsonic server is asked for on a metered network, in kilobits a second. */
+private const val SPARING_KBPS = 160u
 
 /** The lists in the order the service keeps them, with nothing left out. */
 private val plain = Arrangement(null, Sieve(null, null, null, false, false, false), 0uL)
@@ -136,6 +143,8 @@ class Core(context: Context) {
         NativeHost.attach(context.applicationContext, files.path, caches.path)
         sonora = Sonora.start(caches.resolve("core.log").path, files.path, Ears())
         covers = Covers(caches.resolve("covers")) { sonora.picture(it) }
+        spareData()
+        Connection(context.applicationContext, sonora::setNetwork)
         _accounts.value = sonora.accounts()
         sonora.watchLibrary(object : LibraryListener {
             override fun changed(provider: String) = readLibrary(provider)
@@ -158,6 +167,21 @@ class Core(context: Context) {
                 _messages.tryEmit("A sessão de $slug expirou. Entre de novo em Contas.")
             }
         })
+    }
+
+    /**
+     * Asks for smaller streams on metered networks. The core's own choice there still sends a server's
+     * files as they are, lossless ones included. It is made once, so that a later choice stands.
+     */
+    private fun spareData() {
+        if (prefs.getBoolean(SPARING, false)) return
+        sonora.setStream(SPOTIFY, StreamNetwork.MOBILE, StreamAsk(StreamLevel.NORMAL, null, null))
+        sonora.setStream(
+            SUBSONIC,
+            StreamNetwork.MOBILE,
+            StreamAsk(StreamLevel.HIGH, StreamFormat.OPUS, SPARING_KBPS),
+        )
+        prefs.edit().putBoolean(SPARING, true).apply()
     }
 
     // Accounts

@@ -25,6 +25,7 @@ The files are in `android/app/src/main/kotlin/app/harmonica`.
 | `HarmonicaApp.kt` | Creates `Core` and starts the service when music begins |
 | `Core.kt` | The only door to the core; exposes state as `StateFlow` |
 | `PlaybackService.kt` | Background playback, notification, audio focus and media buttons |
+| `Connection.kt` | Tells the core whether there is a network and whether it is metered |
 | `Covers.kt` | Loads covers and keeps them in memory and on disk |
 | `Pages.kt` | Navigation and loading of open pages |
 | `MainActivity.kt` | Theme, screen structure, local network permission and browser sign-in |
@@ -43,6 +44,8 @@ The files are in `android/app/src/main/kotlin/app/harmonica`.
 **From the core to the app.** The actual state follows through the `Listener` interface, on threads of the core. `Core` publishes it as `StateFlow`, and the screens and the service only watch.
 
 **Libraries.** The core says that a library changed, but not what changed. `Core` waits 150 ms to gather a burst of notices and then reads every list again.
+
+**Network.** `Connection` reports every change of network. The core uses it to choose the quality of the next song and to ask again for accounts it could not reach. Its own default for metered networks still sends a Subsonic server's original files, so `Core` sets smaller streams once, on the first launch.
 
 **Pages.** Each open page is an `Entry`, which holds what it loaded. Going back to it makes no new request. The stack lives in a `ViewModel` and survives rotation.
 
