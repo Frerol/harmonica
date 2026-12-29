@@ -2,6 +2,17 @@
 
 The interface is in Brazilian Portuguese. This guide gives each label as it appears on screen, with its meaning in parentheses.
 
+## Installing
+
+Harmonica needs Android 8.0 or later on an arm64 device. Download the APK from the [releases](https://github.com/Frerol/harmonica/releases) and open it on the device. Android asks you to allow installs from the app you opened it with. The app does not update itself, so look for new versions there.
+
+Harmonica is not registered with Google's [developer verification](https://developer.android.com/developer-verification). In countries where that is enforced, Brazil among them since September 2026, Android refuses to install it that way. There are two ways around it:
+
+- Turn on Android's advanced flow for unverified developers, following Google's instructions.
+- Install over USB from a computer: `adb install harmonica-<version>.apk`.
+
+A release and a debug build are separate apps, each with its own sign-ins and downloads.
+
 ## Signing in to Spotify
 
 1. Open **Ajustes** (Settings) and, under **Contas** (Accounts), tap **Entrar no Spotify** (Sign in to Spotify).
@@ -108,11 +119,16 @@ Some manufacturers end apps in the background. In the app's battery settings, ch
 
 ### Reading the logs
 
-With the device connected over USB and a debug APK installed:
+With the device connected over USB:
 
 ```sh
-adb shell run-as app.harmonica cat cache/core.log
 adb logcat -s Harmonica
+```
+
+The core keeps a more detailed log, which only a [debug build](building.md) lets you read:
+
+```sh
+adb shell run-as app.harmonica.debug cat cache/core.log
 ```
 
 The log may contain your server's address and names of songs. Review it before publishing.

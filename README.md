@@ -5,7 +5,9 @@ A music player for Android that brings **Spotify** and your own **Subsonic serve
 Harmonica is an **unofficial** fork of [sonora-core](https://github.com/sonorahq/sonora-core), the Rust core of [Sonora](https://github.com/sonorahq/sonora). The core handles the services, the queue and the sound. The Android interface, written in Kotlin and Jetpack Compose, is this project's own. It is not maintained or endorsed by the Sonora team, Spotify or Subsonic.
 
 > [!WARNING]
-> **This is an early-stage project.** There is no release to download yet, so using it means [building it](docs/building.md). Things may break or change without notice.
+> **This is an alpha.** Things may break or change without notice, and an update may ask you to sign in or download your music again.
+
+**[Download the latest alpha](https://github.com/Frerol/harmonica/releases)** and see [how to install it](docs/usage.md#installing).
 
 ## What works
 
@@ -24,7 +26,6 @@ Harmonica is an **unofficial** fork of [sonora-core](https://github.com/sonorahq
 ## What is missing
 
 - An interface in other languages, as it is only in Brazilian Portuguese for now
-- A signed release
 
 This is a list of gaps, not an order of work or a promise of dates.
 
@@ -38,7 +39,7 @@ This is a list of gaps, not an order of work or a promise of dates.
 
 | Document | Contents |
 | --- | --- |
-| [Usage](docs/usage.md) | Signing in, known limitations and troubleshooting |
+| [Usage](docs/usage.md) | Installing, signing in, known limitations and troubleshooting |
 | [Building](docs/building.md) | Setting up the tools, building and installing the app |
 | [Architecture](docs/architecture.md) | How the app and the core are split and talk to each other |
 | [Privacy](docs/privacy.md) | What stays on the device, what leaves it, and permissions |

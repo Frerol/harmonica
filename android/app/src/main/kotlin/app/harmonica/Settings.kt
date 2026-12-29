@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -130,6 +131,17 @@ fun SettingsScreen(
                 QualityRow(core, stream, StreamNetwork.WIFI, stream.wifi)
                 QualityRow(core, stream, StreamNetwork.MOBILE, stream.mobile)
             }
+            HorizontalDivider()
+            Section("Sobre")
+            val links = LocalUriHandler.current
+            SettingRow(
+                "Harmonica ${BuildConfig.VERSION_NAME}",
+                "Software livre (GPL-3.0). Toque para ver o código e relatar problemas",
+                Modifier.clickable {
+                    // A device without a browser has nothing to open it with.
+                    runCatching { links.openUri("https://github.com/Frerol/harmonica") }
+                },
+            )
         }
     }
 }

@@ -58,6 +58,28 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 `adb install -r` updates the app and keeps the sign-ins. Debug APKs built on different computers are signed differently, so moving between them means uninstalling, which deletes the app's data.
 
+A debug build is called `app.harmonica.debug` and installs beside a release.
+
+## Making a release
+
+A release is signed with a key that stays out of the repository. Gradle reads where it is from `~/.config/harmonica/signing.properties`, or from the file that `HARMONICA_SIGNING` names:
+
+```properties
+storeFile=/path/to/release.jks
+storePassword=…
+keyAlias=harmonica
+keyPassword=…
+```
+
+**Keep a copy of the key and its password somewhere safe.** Android only updates an app with one signed by the same key. If it is lost, everybody has to uninstall the app, and their data goes with it.
+
+1. Raise `versionCode` and `versionName` in `android/app/build.gradle.kts`.
+2. Build the core, then the app with `./gradlew :app:assembleRelease`.
+3. Install the APK and try the sign-in and a song of each service.
+4. Tag the commit as `v<version>`, push the tag and publish the APK on GitHub with its SHA-256. Mark an alpha as a pre-release.
+
+Without the file, the release build comes out unsigned. The licenses of what is in the app go into the APK, under `assets/licenses`.
+
 ## Common errors
 
 | Message | Cause |

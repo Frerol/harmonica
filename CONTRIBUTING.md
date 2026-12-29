@@ -7,6 +7,7 @@ The project is young and changes quickly. Before starting on something large, op
 Open an [issue](https://github.com/Frerol/harmonica/issues) with:
 
 - what you did, what you expected and what happened;
+- the version of Harmonica, at the end of **Ajustes** (Settings);
 - the device and its Android version;
 - the service involved and, for Subsonic, which server and version;
 - the relevant part of the [logs](docs/usage.md#reading-the-logs).

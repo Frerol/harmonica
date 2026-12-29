@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -5,6 +7,21 @@ plugins {
 
 // What `scripts/mobile android target/mobile-android` writes at the root of the repository.
 val core = rootDir.resolve("../target/mobile-android")
+
+// Where the release key and its passwords are, which are never part of the repository. Without the
+// file a release build comes out unsigned.
+val signing = File(
+    System.getenv("HARMONICA_SIGNING")
+        ?: "${System.getProperty("user.home")}/.config/harmonica/signing.properties",
+)
+
+// The licences of everything in the app, which go out with it.
+val notices = tasks.register<Sync>("notices") {
+    from(core.resolve("crates.json"))
+    from(rootDir.resolve("../COPYING"))
+    from(rootDir.resolve("licenses"))
+    into(layout.buildDirectory.dir("notices/licenses"))
+}
 
 android {
     namespace = "app.harmonica"
@@ -17,17 +34,42 @@ android {
         minSdk = 26
         targetSdk = 37
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "0.1.0-alpha.1"
         ndk { abiFilters += "arm64-v8a" }
     }
 
-    buildFeatures { compose = true }
+    if (signing.isFile) {
+        val keys = Properties().apply { signing.inputStream().use(::load) }
+        signingConfigs.create("release") {
+            storeFile = File(keys.getProperty("storeFile"))
+            storePassword = keys.getProperty("storePassword")
+            keyAlias = keys.getProperty("keyAlias")
+            keyPassword = keys.getProperty("keyPassword")
+        }
+    }
+
+    buildTypes {
+        // A debug build installs beside a release.
+        debug {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+        }
+        release { signingConfig = signingConfigs.findByName("release") }
+    }
+
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
 
     sourceSets.getByName("main") {
         kotlin.directories += core.resolve("bindings").path
         jniLibs.directories += core.resolve("jniLibs").path
+        assets.directories += layout.buildDirectory.dir("notices").get().asFile.path
     }
 }
+
+tasks.named("preBuild") { dependsOn(notices) }
 
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2026.12.00"))

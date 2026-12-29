@@ -18,7 +18,7 @@ Harmonica has no server of its own, no ads and no telemetry. It talks to the ser
 | Library, covers, lyrics and played songs | `cache` |
 | Logs | `cache/core.log` and the ones before it |
 
-These folders are private to the app, and Android keeps other apps from reading them. Within them, however, **the Subsonic sign-in, password included, is stored without any encryption of its own**. Someone with root access, or with USB debugging authorized and a debug APK installed, can read it. Prefer a password you use only for that server.
+These folders are private to the app, and Android keeps other apps from reading them. Within them, however, **the Subsonic sign-in, password included, is stored without any encryption of its own**. Someone with root access, or with USB debugging authorized and a debug build installed, can read it. Prefer a password you use only for that server.
 
 Downloaded songs cannot be opened by other apps. Those of Spotify are encrypted and play only in Harmonica, and there is no way to export them. Those of a Subsonic server are kept as the server sent them, inside the app's private folder. The key of the encrypted ones lies in the same folder.
 
