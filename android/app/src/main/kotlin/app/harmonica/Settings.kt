@@ -114,6 +114,13 @@ fun SettingsScreen(
                 "Sem pausa entre faixas", "Emenda uma faixa na outra",
                 sound.gapless, core::setGapless,
             )
+            HorizontalDivider()
+            Section("Letras")
+            SwitchRow(
+                "Letras no player",
+                "Ao abrir as letras, o título e o artista vão para serviços como LRCLIB e YouTube Music",
+                sound.lyrics, core::setLyrics,
+            )
             for (stream in sound.streams) {
                 HorizontalDivider()
                 Section("Qualidade no ${stream.service}")

@@ -41,6 +41,18 @@ A change of network applies from the next song that loads. The full-screen playe
 
 The Subsonic server has to be able to convert to the format you choose. **Arquivo original** (Original file) asks for no conversion. To treat a Wi-Fi network as metered, change it in that network's settings in Android.
 
+## Lyrics
+
+Tap the microphone at the top of the full-screen player (**Letra**, Lyrics). The lyrics stand beside the song on wide screens and take its place elsewhere.
+
+- The line that is sung is lit and stays in view. Where the source times single words, they light up one by one.
+- Tap a line to play from there.
+- Scroll freely: the lyrics go back to following the song four seconds after you let go.
+- Lyrics without times are shown as plain text.
+- The screen stays on while the lyrics are open and the music plays.
+
+The source is named below the last line. Lyrics are looked up on several services, which [receive the song's details](privacy.md#what-leaves-the-device). To do without them, turn off **Ajustes** → **Letras no player** (Lyrics in the player).
+
 ## Equalizer and sound
 
 **Ajustes** → **Equalizador** (Equalizer) has presets, ten bands, bass and treble. It acts on every service.

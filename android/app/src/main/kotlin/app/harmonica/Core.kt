@@ -7,13 +7,17 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -27,6 +31,9 @@ import org.sonorahq.sonora.core.EqualizerPreset
 import org.sonorahq.sonora.core.EqualizerSound
 import org.sonorahq.sonora.core.LibraryListener
 import org.sonorahq.sonora.core.Listener
+import org.sonorahq.sonora.core.Lyrics
+import org.sonorahq.sonora.core.LyricsAnswer
+import org.sonorahq.sonora.core.LyricsListener
 import org.sonorahq.sonora.core.Origin
 import org.sonorahq.sonora.core.Playback
 import org.sonorahq.sonora.core.PlayerNotice
@@ -81,9 +88,20 @@ data class Sound(
     val normalisation: Boolean = false,
     val gapless: Boolean = true,
     val equalizer: EqualizerSound? = null,
+    /** Whether lyrics are shown and looked up at all. */
+    val lyrics: Boolean = true,
     /** How each account that is there streams. */
     val streams: List<StreamChoice> = emptyList(),
 )
+
+/** The lyrics of a song, as far as their lookup is. */
+sealed interface Sheet {
+    data object Searching : Sheet
+    data object Instrumental : Sheet
+    data object Missing : Sheet
+    data class Failed(val why: String) : Sheet
+    data class Found(val lyrics: Lyrics) : Sheet
+}
 
 data class Search(val found: SearchResults? = null, val running: Boolean = false)
 
@@ -159,6 +177,7 @@ class Core(context: Context) {
         sonora = Sonora.start(caches.resolve("core.log").path, files.path, Ears())
         covers = Covers(caches.resolve("covers")) { sonora.picture(it) }
         spareData()
+        _sound.value = Sound(lyrics = sonora.lyricsPreferences().on)
         Connection(context.applicationContext, sonora::setNetwork)
         _accounts.value = sonora.accounts()
         sonora.watchLibrary(object : LibraryListener {
@@ -220,6 +239,7 @@ class Core(context: Context) {
             normalisation = preferences.normalisation == true,
             gapless = preferences.gapless == true,
             equalizer = preferences.equalizer,
+            lyrics = preferences.lyrics.on,
             streams = streams,
         )
     }
@@ -231,6 +251,11 @@ class Core(context: Context) {
 
     fun setGapless(on: Boolean) {
         sonora.setGapless(on)
+        readSettings()
+    }
+
+    fun setLyrics(on: Boolean) {
+        sonora.setLyrics(on)
         readSettings()
     }
 
@@ -430,6 +455,34 @@ class Core(context: Context) {
             _results.update { it.copy(running = false) }
         }
     }
+
+    /**
+     * Looks up the lyrics of `track`. A first find comes early and may be replaced by a better one.
+     * The next song's are looked up afterwards, so that they are there when it starts.
+     */
+    fun lyrics(track: Track): Flow<Sheet> = callbackFlow {
+        fun tell(answer: LyricsAnswer) {
+            trySend(
+                when (answer) {
+                    is LyricsAnswer.Found -> Sheet.Found(answer.lyrics)
+                    LyricsAnswer.Instrumental -> Sheet.Instrumental
+                    LyricsAnswer.Missing -> Sheet.Missing
+                },
+            )
+        }
+        val early = object : LyricsListener {
+            override fun early(answer: LyricsAnswer) = tell(answer)
+        }
+        try {
+            tell(sonora.lyrics(track.provider, track.id, early))
+            sonora.lyricsAhead()
+        } catch (error: CoreException) {
+            Log.w(TAG, "lyrics failed: ${error.javaClass.simpleName}")
+            trySend(Sheet.Failed("Não deu para buscar a letra. Confira a conexão."))
+        }
+        close()
+        awaitClose()
+    }.distinctUntilChanged()
 
     // Player
 

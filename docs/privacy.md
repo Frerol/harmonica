@@ -1,11 +1,12 @@
 # Privacy
 
-Harmonica has no server of its own, no ads and no telemetry. It talks to the services you sign in to and to the image servers their covers come from.
+Harmonica has no server of its own, no ads and no telemetry. It talks to the services you sign in to, to the image servers their covers come from and, when you open the lyrics, to lyrics services.
 
 ## What leaves the device
 
 - **Spotify:** the sign-in, searches, requests for music and changes you make, such as likes. What you listen to is also reported to the service, as with any ordinary player.
 - **Subsonic:** the same, only to the server you set up. With an `http://` address, the data travels unencrypted. Outside your own network, use `https://` or a VPN.
+- **Lyrics:** while they are open, details of the playing song and of the next one, such as title, artist, album and duration, go to the lyrics sources that are on. By default those are your own server, Spotify, Unison, lrc.red, YouTube Music and LRCLIB. Nothing is sent while the lyrics are closed, and **Letras no player** (Lyrics in the player) in **Ajustes** (Settings) turns them off altogether.
 
 ## What stays on the device
 
@@ -13,7 +14,7 @@ Harmonica has no server of its own, no ads and no telemetry. It talks to the ser
 | --- | --- |
 | Sign-ins | `files/sonora/accounts` |
 | Queue and state | `files` |
-| Library, covers and played songs | `cache` |
+| Library, covers, lyrics and played songs | `cache` |
 | Logs | `cache/core.log` and the ones before it |
 
 These folders are private to the app, and Android keeps other apps from reading them. Within them, however, **the Subsonic sign-in, password included, is stored without any encryption of its own**. Someone with root access, or with USB debugging authorized and a debug APK installed, can read it. Prefer a password you use only for that server.

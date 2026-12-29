@@ -33,6 +33,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -85,14 +86,26 @@ fun MiniPlayer(core: Core, playback: Playback, open: () -> Unit) {
     }
 }
 
-/** The large player. On a wide screen the queue stands beside it, and elsewhere in its place. */
+/** What stands beside the playing song, or in its place on a narrow screen. */
+private enum class Panel { NONE, QUEUE, LYRICS }
+
+/** The large player. On a wide screen the queue or the lyrics stand beside it, and elsewhere in its place. */
 @Composable
 fun PlayerScreen(core: Core, playback: Playback, open: (Page) -> Unit, close: () -> Unit) {
-    var queueShown by rememberSaveable { mutableStateOf(false) }
+    val sound by core.sound.collectAsState()
+    var chosen by rememberSaveable { mutableStateOf(Panel.NONE) }
     Surface(Modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.safeDrawingPadding()) {
             val wide = maxWidth >= 720.dp
             val low = maxHeight < 440.dp
+            val panel = when {
+                chosen == Panel.LYRICS && sound.lyrics -> Panel.LYRICS
+                wide || chosen == Panel.QUEUE -> Panel.QUEUE
+                else -> Panel.NONE
+            }
+            fun choose(wanted: Panel) {
+                chosen = if (panel == wanted) Panel.NONE else wanted
+            }
             Column(Modifier.fillMaxSize()) {
                 Row(
                     Modifier.fillMaxWidth().padding(4.dp),
@@ -107,16 +120,36 @@ fun PlayerScreen(core: Core, playback: Playback, open: (Page) -> Unit, close: ()
                         textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.titleSmall,
                     )
-                    GlyphButton(
-                        R.drawable.ic_queue, "Fila",
-                        enabled = !wide, lit = wide || queueShown,
-                    ) { queueShown = !queueShown }
+                    if (sound.lyrics) {
+                        GlyphButton(R.drawable.ic_lyrics, "Letra", lit = panel == Panel.LYRICS) {
+                            choose(Panel.LYRICS)
+                        }
+                    }
+                    GlyphButton(R.drawable.ic_queue, "Fila", lit = panel == Panel.QUEUE) {
+                        choose(Panel.QUEUE)
+                    }
                 }
                 Row(Modifier.weight(1f)) {
-                    if (wide || !queueShown) {
-                        NowPlaying(core, playback, !low, open, Modifier.weight(1f).fillMaxHeight())
+                    val side = Modifier.weight(1f).fillMaxHeight()
+                    if (wide || panel == Panel.NONE) NowPlaying(core, playback, !low, open, side)
+                    when (panel) {
+                        Panel.NONE -> Unit
+                        Panel.QUEUE -> QueueList(core, side)
+                        Panel.LYRICS -> LyricsView(
+                            core, playback,
+                            // Nobody touches the screen while reading along.
+                            if (playback.active) side.keepScreenOn() else side,
+                        )
                     }
-                    if (wide || queueShown) QueueList(core, Modifier.weight(1f).fillMaxHeight())
+                }
+                if (panel == Panel.LYRICS && !wide && !low) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        SeekBar(core, playback)
+                        Controls(core, playback)
+                    }
                 }
             }
         }
@@ -173,31 +206,35 @@ private fun NowPlaying(
             ) { core.setLiked(track, !liked) }
         }
         SeekBar(core, playback)
-        Row(
-            Modifier.widthIn(max = 480.dp).fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            GlyphButton(
-                R.drawable.ic_shuffle, "Ordem aleatória",
-                lit = playback.shuffle, onClick = core::toggleShuffle,
-            )
-            GlyphButton(R.drawable.ic_previous, "Anterior", onClick = core::previous)
-            PlayButton(core, playback, big = true)
-            GlyphButton(R.drawable.ic_next, "Próxima", enabled = playback.hasNext, onClick = core::next)
-            GlyphButton(
-                if (playback.repeat == Repeat.ONE) R.drawable.ic_repeat_one else R.drawable.ic_repeat,
-                when (playback.repeat) {
-                    Repeat.OFF -> "Repetição desligada"
-                    Repeat.ALL -> "Repetindo tudo"
-                    Repeat.ONE -> "Repetindo esta faixa"
-                },
-                lit = playback.repeat != Repeat.OFF,
-                onClick = core::turnRepeat,
-            )
-        }
+        Controls(core, playback)
     }
 }
+
+@Composable
+private fun Controls(core: Core, playback: Playback) =
+    Row(
+        Modifier.widthIn(max = 480.dp).fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        GlyphButton(
+            R.drawable.ic_shuffle, "Ordem aleatória",
+            lit = playback.shuffle, onClick = core::toggleShuffle,
+        )
+        GlyphButton(R.drawable.ic_previous, "Anterior", onClick = core::previous)
+        PlayButton(core, playback, big = true)
+        GlyphButton(R.drawable.ic_next, "Próxima", enabled = playback.hasNext, onClick = core::next)
+        GlyphButton(
+            if (playback.repeat == Repeat.ONE) R.drawable.ic_repeat_one else R.drawable.ic_repeat,
+            when (playback.repeat) {
+                Repeat.OFF -> "Repetição desligada"
+                Repeat.ALL -> "Repetindo tudo"
+                Repeat.ONE -> "Repetindo esta faixa"
+            },
+            lit = playback.repeat != Repeat.OFF,
+            onClick = core::turnRepeat,
+        )
+    }
 
 @Composable
 private fun SeekBar(core: Core, playback: Playback) = Column(Modifier.widthIn(max = 480.dp)) {

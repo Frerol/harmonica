@@ -32,6 +32,7 @@ The files are in `android/app/src/main/kotlin/app/harmonica`.
 | `Screens.kt` | Library, search, detail pages and the accounts section |
 | `Settings.kt` | Settings and the equalizer |
 | `Player.kt` | Mini player, full-screen player and queue |
+| `LyricsView.kt` | The lyrics and how they follow the song |
 | `Parts.kt` | Components several screens share |
 
 `org/sonorahq/sonora/model/NativeHost.kt` is in another package on purpose. The core exports its `attach` function under that full name, so the package and the class cannot be renamed on the Kotlin side alone.
@@ -47,6 +48,8 @@ The files are in `android/app/src/main/kotlin/app/harmonica`.
 **Libraries.** The core says that a library changed, but not what changed. `Core` waits 150 ms to gather a burst of notices and then reads every list again.
 
 **Network.** `Connection` reports every change of network. The core uses it to choose the quality of the next song and to ask again for accounts it could not reach. Its own default for metered networks still sends a Subsonic server's original files, so `Core` sets smaller streams once, on the first launch.
+
+**Lyrics.** `Core.lyrics` is a flow, because the core tells a first find early and may replace it with a better one. The lookup runs only while the lyrics are open. The core reports the position every half second, so `LyricsView` reckons it in between to follow single words.
 
 **Pages.** Each open page is an `Entry`, which holds what it loaded. Going back to it makes no new request. The stack lives in a `ViewModel` and survives rotation.
 
