@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">Harmonica</string>
+    <string name="playback_channel">Reprodução</string>
+    <string name="previous">Anterior</string>
+    <string name="play">Tocar</string>
+    <string name="pause">Pausar</string>
+    <string name="next">Próxima</string>
+</resources>

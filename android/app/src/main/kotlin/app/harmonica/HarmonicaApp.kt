@@ -1,0 +1,37 @@
+package app.harmonica
+
+import android.app.Application
+import android.content.Intent
+import android.util.Log
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+
+class HarmonicaApp : Application() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    lateinit var core: Core
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        core = Core(this)
+        scope.launch {
+            core.playback.map { it?.active == true }.distinctUntilChanged().collect { active ->
+                if (active) startPlaybackService()
+            }
+        }
+    }
+
+    private fun startPlaybackService() {
+        try {
+            startForegroundService(Intent(this, PlaybackService::class.java))
+        } catch (error: IllegalStateException) {
+            // Android refuses this to an app out of sight. A service that runs already is not hurt.
+            Log.w("Harmonica", "the playback service could not start", error)
+        }
+    }
+}
