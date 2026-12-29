@@ -57,12 +57,13 @@ import org.sonorahq.sonora.core.Album
 import org.sonorahq.sonora.core.ArtistCard
 import org.sonorahq.sonora.core.Origin
 import org.sonorahq.sonora.core.OriginKind
+import org.sonorahq.sonora.core.CollectionKind
 import org.sonorahq.sonora.core.Playlist
 import org.sonorahq.sonora.core.PlaylistRow
 import org.sonorahq.sonora.core.Track
 
 private val gridCells = GridCells.Adaptive(152.dp)
-private val libraryTabs = listOf("Playlists", "Músicas", "Álbuns", "Artistas")
+private val libraryTabs = listOf("Playlists", "Músicas", "Álbuns", "Artistas", "Baixadas")
 
 fun Album.page() = Page(PageKind.ALBUM, provider, id, name)
 fun Playlist.page() = Page(PageKind.PLAYLIST, provider, id, name)
@@ -103,6 +104,10 @@ fun LibraryScreen(core: Core, account: Account, playing: String?, open: (Page) -
             libraryTabs.forEachIndexed { index, name ->
                 TabHead(tab == index, { tab = index }, text = { Text(name) })
             }
+        }
+        if (tab == 4) {
+            DownloadsList(core, account.slug, playing, library.liked, open)
+            return@Column
         }
         val empty = when (tab) {
             0 -> library.playlists.isEmpty()
@@ -192,7 +197,7 @@ private fun SongList(
 }
 
 @Composable
-private fun PlayButtons(note: String, play: (shuffled: Boolean) -> Unit) = Row(
+fun PlayButtons(note: String, play: (shuffled: Boolean) -> Unit) = Row(
     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -279,7 +284,7 @@ fun SearchScreen(core: Core, account: Account, playing: String?, open: (Page) ->
 }
 
 @Composable
-private fun Heading(text: String) = Text(
+fun Heading(text: String) = Text(
     text,
     Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
     style = MaterialTheme.typography.titleMedium,
@@ -389,6 +394,12 @@ private fun DetailHead(core: Core, page: Page, detail: Detail) = Row(
                 OutlinedButton({ core.playCollection(page.provider, origin, detail.tracks, true) }) {
                     Glyph(R.drawable.ic_shuffle, "Tocar em ordem aleatória")
                 }
+                val kind = when (page.kind) {
+                    PageKind.ALBUM -> CollectionKind.ALBUM
+                    PageKind.PLAYLIST -> CollectionKind.PLAYLIST
+                    else -> null
+                }
+                if (kind != null) DownloadButton(core, page.provider, kind, page.id, detail.title)
             }
         }
     }

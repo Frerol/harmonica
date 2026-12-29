@@ -1,6 +1,7 @@
 package app.harmonica
 
 import android.app.Application
+import android.app.Service
 import android.content.Intent
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
@@ -22,17 +23,22 @@ class HarmonicaApp : Application() {
         scope.launch(Dispatchers.IO) { core.covers.trim() }
         scope.launch {
             core.playback.map { it?.active == true }.distinctUntilChanged().collect { active ->
-                if (active) startPlaybackService()
+                if (active) startService(PlaybackService::class.java)
+            }
+        }
+        scope.launch {
+            core.downloadsLeft.map { it.moving }.distinctUntilChanged().collect { moving ->
+                if (moving) startService(DownloadService::class.java)
             }
         }
     }
 
-    private fun startPlaybackService() {
+    private fun startService(kind: Class<out Service>) {
         try {
-            startForegroundService(Intent(this, PlaybackService::class.java))
+            startForegroundService(Intent(this, kind))
         } catch (error: IllegalStateException) {
             // Android refuses this to an app out of sight. A service that runs already is not hurt.
-            Log.w("Harmonica", "the playback service could not start", error)
+            Log.w("Harmonica", "${kind.simpleName} could not start", error)
         }
     }
 }

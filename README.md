@@ -15,6 +15,7 @@ Harmonica is an **unofficial** fork of [sonora-core](https://github.com/sonorahq
 - Album, playlist and artist pages
 - A full-screen player with the queue, shuffle and repeat
 - Background playback, with controls in the notification and media buttons
+- Downloads for offline listening: songs, albums, playlists and liked songs
 - Lyrics that follow the song line by line, or word by word where a source times them so
 - A ten-band equalizer with presets, bass and treble
 - Sound quality for each service, chosen separately for Wi-Fi and mobile data
@@ -22,7 +23,6 @@ Harmonica is an **unofficial** fork of [sonora-core](https://github.com/sonorahq
 
 ## What is missing
 
-- Downloads for offline listening
 - An interface in other languages, as it is only in Brazilian Portuguese for now
 - A signed release
 

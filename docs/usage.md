@@ -41,6 +41,24 @@ A change of network applies from the next song that loads. The full-screen playe
 
 The Subsonic server has to be able to convert to the format you choose. **Arquivo original** (Original file) asks for no conversion. To treat a Wi-Fi network as metered, change it in that network's settings in Android.
 
+## Downloads
+
+- **Albums and playlists:** tap the download button beside the shuffle button. Songs that join a downloaded playlist later are downloaded too.
+- **Single songs:** choose **Baixar** (Download) in the **…** menu.
+- **Liked songs:** use the button at the top of **Biblioteca** → **Baixadas** (Downloaded).
+
+**Baixadas** lists what is on the device and what is on its way, for the account chosen at the top. A check mark shows which songs are in. These play without a network, also when the app is opened without one.
+
+Downloads use the Wi-Fi quality of each service and go on while the app is off screen. Android limits that to some hours a day. What is left waits and goes on the next time the app is open.
+
+Under **Ajustes** → **Downloads**:
+
+- **Baixar só no Wi-Fi** (Download on Wi-Fi only) is on at first, so downloads wait on mobile data.
+- **Guardar músicas tocadas** (Keep played songs) keeps up to 2 GB of songs that played, so they need not load again. The oldest go first.
+- **Remover tudo** (Remove all) deletes the downloads of every account.
+
+Signing out does not delete downloads. Remove them first to free the space.
+
 ## Lyrics
 
 Tap the microphone at the top of the full-screen player (**Letra**, Lyrics). The lyrics stand beside the song on wide screens and take its place elsewhere.

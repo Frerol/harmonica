@@ -115,6 +115,9 @@ fun SettingsScreen(
                 sound.gapless, core::setGapless,
             )
             HorizontalDivider()
+            Section("Downloads")
+            DownloadSettingsSection(core)
+            HorizontalDivider()
             Section("Letras")
             SwitchRow(
                 "Letras no player",
@@ -140,7 +143,7 @@ private fun Section(title: String) = Text(
 )
 
 @Composable
-private fun SettingRow(
+fun SettingRow(
     title: String,
     detail: String,
     modifier: Modifier = Modifier,
@@ -165,7 +168,7 @@ private fun SettingRow(
 }
 
 @Composable
-private fun SwitchRow(
+fun SwitchRow(
     title: String,
     detail: String,
     on: Boolean,

@@ -26,6 +26,8 @@ The files are in `android/app/src/main/kotlin/app/harmonica`.
 | `Core.kt` | The only door to the core; exposes state as `StateFlow` |
 | `PlaybackService.kt` | Background playback, notification, audio focus and media buttons |
 | `Connection.kt` | Tells the core whether there is a network and whether it is metered |
+| `DownloadService.kt` | Keeps the process alive while songs download |
+| `DownloadsView.kt` | The downloads list, button and settings |
 | `Covers.kt` | Loads covers and keeps them in memory and on disk |
 | `Pages.kt` | Navigation and loading of open pages |
 | `MainActivity.kt` | Theme, screen structure, local network permission and browser sign-in |
@@ -50,6 +52,8 @@ The files are in `android/app/src/main/kotlin/app/harmonica`.
 **Network.** `Connection` reports every change of network. The core uses it to choose the quality of the next song and to ask again for accounts it could not reach. Its own default for metered networks still sends a Subsonic server's original files, so `Core` sets smaller streams once, on the first launch.
 
 **Lyrics.** `Core.lyrics` is a flow, because the core tells a first find early and may replace it with a better one. The lookup runs only while the lyrics are open. The core reports the position every half second, so `LyricsView` reckons it in between to follow single words.
+
+**Downloads.** The core queues, fetches, resumes and stores them. It says that something changed or progressed, and `Core` reads the lists again at a limited pace. `DownloadService` only runs while something can move: it stops when all is in or when the rest waits for a network.
 
 **Pages.** Each open page is an `Entry`, which holds what it loaded. Going back to it makes no new request. The stack lives in a `ViewModel` and survives rotation.
 

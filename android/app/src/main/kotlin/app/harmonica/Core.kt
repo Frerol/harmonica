@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -26,7 +27,14 @@ import org.sonorahq.sonora.core.AccountWatcher
 import org.sonorahq.sonora.core.Album
 import org.sonorahq.sonora.core.Arrangement
 import org.sonorahq.sonora.core.ArtistCard
+import org.sonorahq.sonora.core.CollectionKind
 import org.sonorahq.sonora.core.CoreException
+import org.sonorahq.sonora.core.DownloadList
+import org.sonorahq.sonora.core.DownloadSettings
+import org.sonorahq.sonora.core.DownloadUsage
+import org.sonorahq.sonora.core.DownloadsLeft
+import org.sonorahq.sonora.core.DownloadsListener
+import org.sonorahq.sonora.core.DownloadsUnderway
 import org.sonorahq.sonora.core.EqualizerPreset
 import org.sonorahq.sonora.core.EqualizerSound
 import org.sonorahq.sonora.core.LibraryListener
@@ -60,6 +68,7 @@ import org.sonorahq.sonora.core.StreamNetwork
 import org.sonorahq.sonora.core.Together
 import org.sonorahq.sonora.core.Track
 import org.sonorahq.sonora.model.NativeHost
+import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 const val SPOTIFY = "spotify"
@@ -102,6 +111,16 @@ sealed interface Sheet {
     data class Failed(val why: String) : Sheet
     data class Found(val lyrics: Lyrics) : Sheet
 }
+
+/** What of an account is on this device. */
+data class Saved(
+    /** Whether its songs can be downloaded, which nobody knows until it is signed in. */
+    val offered: Boolean,
+    val list: DownloadList,
+    val songs: Set<String>,
+)
+
+data class Storage(val settings: DownloadSettings, val usage: DownloadUsage)
 
 data class Search(val found: SearchResults? = null, val running: Boolean = false)
 
@@ -163,6 +182,25 @@ class Core(context: Context) {
     private val _sound = MutableStateFlow(Sound())
     val sound = _sound.asStateFlow()
 
+    /** The downloads of every account by its slug. */
+    private val _saved = MutableStateFlow<Map<String, Saved>>(emptyMap())
+    val saved = _saved.asStateFlow()
+
+    /** What every account still fetches, by its slug. */
+    private val _underway = MutableStateFlow<Map<String, DownloadsUnderway>>(emptyMap())
+    val underway = _underway.asStateFlow()
+
+    /** What is on its way over all accounts, or nothing when all is in. */
+    private val _downloadsLeft = MutableStateFlow<DownloadsLeft?>(null)
+    val downloadsLeft = _downloadsLeft.asStateFlow()
+
+    private val _storage = MutableStateFlow<Storage?>(null)
+    val storage = _storage.asStateFlow()
+
+    /** Ask for a read of all downloads, or only of those underway. A burst ends in one read. */
+    private val downloadReads = Channel<Unit>(Channel.CONFLATED)
+    private val underwayReads = Channel<Unit>(Channel.CONFLATED)
+
     /** The service whose sign-in is under way. */
     private val _signingIn = MutableStateFlow<String?>(null)
     val signingIn = _signingIn.asStateFlow()
@@ -175,11 +213,15 @@ class Core(context: Context) {
         val caches = context.cacheDir.apply { mkdirs() }
         NativeHost.attach(context.applicationContext, files.path, caches.path)
         sonora = Sonora.start(caches.resolve("core.log").path, files.path, Ears())
-        covers = Covers(caches.resolve("covers")) { sonora.picture(it) }
+        covers = Covers(caches.resolve("covers")) { address ->
+            // The cover of a download came along with it, so it shows without a network.
+            sonora.offlineCover(address)?.let { File(it).readBytes() } ?: sonora.picture(address)
+        }
         spareData()
         _sound.value = Sound(lyrics = sonora.lyricsPreferences().on)
         Connection(context.applicationContext, sonora::setNetwork)
-        _accounts.value = sonora.accounts()
+        watchDownloads()
+        refreshAccounts()
         sonora.watchLibrary(object : LibraryListener {
             override fun changed(provider: String) = readLibrary(provider)
         })
@@ -366,6 +408,7 @@ class Core(context: Context) {
 
     private fun refreshAccounts() {
         _accounts.value = sonora.accounts()
+        downloadReads.trySend(Unit)
     }
 
     // Library and pages
@@ -483,6 +526,88 @@ class Core(context: Context) {
         close()
         awaitClose()
     }.distinctUntilChanged()
+
+    // Downloads
+
+    private fun watchDownloads() {
+        sonora.watchDownloads(object : DownloadsListener {
+            override fun changed() {
+                downloadReads.trySend(Unit)
+            }
+
+            override fun progressed() {
+                underwayReads.trySend(Unit)
+            }
+        })
+        scope.launch {
+            for (ask in downloadReads) {
+                _saved.value = _accounts.value.associate { account ->
+                    val slug = account.slug
+                    val list = sonora.downloads(slug)
+                    slug to Saved(
+                        sonora.offersDownloads(slug), list, list.songs.mapTo(HashSet()) { it.id },
+                    )
+                }
+                readUnderway()
+                delay(300)
+            }
+        }
+        scope.launch {
+            for (ask in underwayReads) {
+                readUnderway()
+                delay(500)
+            }
+        }
+    }
+
+    private fun readUnderway() {
+        _underway.value = _accounts.value.associate { it.slug to sonora.downloadsUnderway(it.slug) }
+        _downloadsLeft.value = sonora.downloadsLeft()
+    }
+
+    fun trackDownload(track: Track) = sonora.trackDownload(track.provider, track.id)
+
+    fun downloadTrack(track: Track) {
+        val taken = sonora.downloadTracks(track.provider, listOf(track.id))
+        _messages.tryEmit(
+            if (taken > 0u) "Baixando: ${track.name}" else "Esta faixa não pode ser baixada.",
+        )
+    }
+
+    fun removeTrack(track: Track) = sonora.removeDownloadedTracks(track.provider, listOf(track.id))
+
+    fun collectionDownload(provider: String, kind: CollectionKind, id: String) =
+        sonora.collectionDownload(provider, kind, id)
+
+    fun downloadCollection(provider: String, kind: CollectionKind, id: String) {
+        scope.launch { attempt("download") { sonora.downloadCollection(provider, kind, id) } }
+    }
+
+    fun removeCollection(provider: String, kind: CollectionKind, id: String) =
+        sonora.removeDownloadedCollection(provider, kind, id)
+
+    fun cancelDownloads(provider: String) {
+        sonora.cancelDownloads(provider)
+    }
+
+    fun retryDownloads(provider: String) = sonora.retryDownloads(provider)
+
+    fun removeAllDownloads() {
+        scope.launch {
+            attempt("remove downloads") { sonora.removeAllDownloads() }
+            readStorage()
+        }
+    }
+
+    suspend fun readStorage() {
+        val usage = quietly { sonora.downloadUsage() } ?: return
+        _storage.value = Storage(sonora.downloadSettings(), usage)
+    }
+
+    fun setDownloadSettings(settings: DownloadSettings) {
+        sonora.setDownloadSettings(settings)
+        _storage.update { it?.copy(settings = settings) }
+    }
 
     // Player
 

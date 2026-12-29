@@ -26,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -42,6 +43,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.sonorahq.sonora.core.DownloadState
 import org.sonorahq.sonora.core.Origin
 import org.sonorahq.sonora.core.QueuePlace
 import org.sonorahq.sonora.core.Track
@@ -175,6 +177,13 @@ fun TrackRow(
             }
         },
         trailing = {
+            val saved by core.saved.collectAsState()
+            if (track.id in saved[track.provider]?.songs.orEmpty()) {
+                Glyph(
+                    R.drawable.ic_downloaded, "Baixada",
+                    Modifier.size(16.dp), MaterialTheme.colorScheme.primary,
+                )
+            }
             Text(
                 clock(track.durationMs),
                 style = MaterialTheme.typography.bodySmall,
@@ -204,6 +213,14 @@ private fun TrackMenu(
     item("Tocar a seguir") { core.enqueue(track, QueuePlace.NEXT) }
     item("Adicionar à fila") { core.enqueue(track, QueuePlace.END) }
     item(if (liked) "Remover das curtidas" else "Curtir") { core.setLiked(track, !liked) }
+    when (core.trackDownload(track)) {
+        null -> if (core.saved.value[track.provider]?.offered == true) {
+            item("Baixar") { core.downloadTrack(track) }
+        }
+        DownloadState.DONE -> item("Remover download") { core.removeTrack(track) }
+        DownloadState.FAILED -> item("Tentar baixar de novo") { core.retryDownloads(track.provider) }
+        else -> item("Cancelar download") { core.removeTrack(track) }
+    }
     track.albumId?.let { id ->
         item("Ir para o álbum") { open(Page(PageKind.ALBUM, track.provider, id, track.album)) }
     }
