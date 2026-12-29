@@ -23,6 +23,8 @@ import org.sonorahq.sonora.core.Album
 import org.sonorahq.sonora.core.Arrangement
 import org.sonorahq.sonora.core.ArtistCard
 import org.sonorahq.sonora.core.CoreException
+import org.sonorahq.sonora.core.EqualizerPreset
+import org.sonorahq.sonora.core.EqualizerSound
 import org.sonorahq.sonora.core.LibraryListener
 import org.sonorahq.sonora.core.Listener
 import org.sonorahq.sonora.core.Origin
@@ -44,6 +46,7 @@ import org.sonorahq.sonora.core.SignInPrompts
 import org.sonorahq.sonora.core.SignInRequest
 import org.sonorahq.sonora.core.Sonora
 import org.sonorahq.sonora.core.StreamAsk
+import org.sonorahq.sonora.core.StreamChoice
 import org.sonorahq.sonora.core.StreamFormat
 import org.sonorahq.sonora.core.StreamLevel
 import org.sonorahq.sonora.core.StreamNetwork
@@ -71,6 +74,15 @@ data class Library(
     val artists: List<ArtistCard> = emptyList(),
     val playlists: List<PlaylistRow> = emptyList(),
     val refreshing: Boolean = false,
+)
+
+/** How everything sounds, for every account. */
+data class Sound(
+    val normalisation: Boolean = false,
+    val gapless: Boolean = true,
+    val equalizer: EqualizerSound? = null,
+    /** How each account that is there streams. */
+    val streams: List<StreamChoice> = emptyList(),
 )
 
 data class Search(val found: SearchResults? = null, val running: Boolean = false)
@@ -130,6 +142,9 @@ class Core(context: Context) {
     val libraries = _libraries.asStateFlow()
     private val libraryReads = ConcurrentHashMap<String, Job>()
 
+    private val _sound = MutableStateFlow(Sound())
+    val sound = _sound.asStateFlow()
+
     /** The service whose sign-in is under way. */
     private val _signingIn = MutableStateFlow<String?>(null)
     val signingIn = _signingIn.asStateFlow()
@@ -164,7 +179,7 @@ class Core(context: Context) {
 
             override fun lapsed(slug: String, problem: SignInProblem) {
                 refreshAccounts()
-                _messages.tryEmit("A sessão de $slug expirou. Entre de novo em Contas.")
+                _messages.tryEmit("A sessão de $slug expirou. Entre de novo em Ajustes.")
             }
         })
     }
@@ -182,6 +197,81 @@ class Core(context: Context) {
             StreamAsk(StreamLevel.HIGH, StreamFormat.OPUS, SPARING_KBPS),
         )
         prefs.edit().putBoolean(SPARING, true).apply()
+    }
+
+    // Settings
+
+    /** The most decibels bass and treble go up or down. */
+    val toneReach get() = sonora.toneReach().toFloat()
+
+    /** Reads every setting again. */
+    @Synchronized
+    fun readSettings() {
+        val streams = _accounts.value.mapNotNull { account ->
+            // The core tells this of the account on show alone. Going from one account to another
+            // stops the music, and going there from none does not.
+            sonora.showAccount(null)
+            sonora.showAccount(account.slug)
+            sonora.preferences().stream
+        }
+        sonora.showAccount(null)
+        val preferences = sonora.preferences()
+        _sound.value = Sound(
+            normalisation = preferences.normalisation == true,
+            gapless = preferences.gapless == true,
+            equalizer = preferences.equalizer,
+            streams = streams,
+        )
+    }
+
+    fun setNormalisation(on: Boolean) {
+        sonora.setNormalisation(on)
+        readSettings()
+    }
+
+    fun setGapless(on: Boolean) {
+        sonora.setGapless(on)
+        readSettings()
+    }
+
+    fun setStream(kind: String, network: StreamNetwork, ask: StreamAsk) {
+        sonora.setStream(kind, network, ask)
+        readSettings()
+    }
+
+    fun setEqualizer(on: Boolean) = equalize { sonora.setEqualizer(on) }
+
+    fun setLimiter(on: Boolean) = equalize { sonora.setLimiter(on) }
+
+    fun playPreset(preset: EqualizerPreset) = equalize { sonora.playPreset(preset) }
+
+    fun playDrawnCurve() = equalize { sonora.playDrawnCurve() }
+
+    /** Moves one band and turns the equalizer on. `settled` says that the finger let go of it. */
+    fun drawBand(band: Int, gain: Double, settled: Boolean) = equalize {
+        val equalizer = _sound.value.equalizer ?: return@equalize
+        if (!equalizer.on) sonora.setEqualizer(true)
+        val gains = equalizer.gains.mapIndexed { at, old -> if (at == band) gain else old }
+        sonora.drawCurve(gains, settled)
+    }
+
+    fun setTone(bass: Double? = null, treble: Double? = null, settled: Boolean) = equalize {
+        val equalizer = _sound.value.equalizer ?: return@equalize
+        sonora.setTone(bass ?: equalizer.bass, treble ?: equalizer.treble, settled)
+    }
+
+    /** Takes every change of the curve and the tone back, and leaves the equalizer on or off. */
+    fun flatten() = equalize {
+        val on = _sound.value.equalizer?.on == true
+        sonora.playPreset(EqualizerPreset.FLAT)
+        sonora.setTone(0.0, 0.0, true)
+        sonora.setEqualizer(on)
+    }
+
+    private inline fun equalize(change: () -> Unit) {
+        change()
+        val equalizer = sonora.preferences().equalizer
+        _sound.update { it.copy(equalizer = equalizer) }
     }
 
     // Accounts

@@ -128,14 +128,14 @@ private val Tab.label
     get() = when (this) {
         Tab.LIBRARY -> "Biblioteca"
         Tab.SEARCH -> "Busca"
-        Tab.ACCOUNTS -> "Contas"
+        Tab.SETTINGS -> "Ajustes"
     }
 
 private val Tab.icon
     @DrawableRes get() = when (this) {
         Tab.LIBRARY -> R.drawable.ic_library
         Tab.SEARCH -> R.drawable.ic_search
-        Tab.ACCOUNTS -> R.drawable.ic_settings
+        Tab.SETTINGS -> R.drawable.ic_settings
     }
 
 @Composable
@@ -198,15 +198,17 @@ private fun Home(
                     val chosen = account
                     pages.SaveableStateProvider(entry?.key ?: "${navigator.tab} ${chosen?.slug}") {
                         when {
+                            entry?.page?.kind == PageKind.EQUALIZER ->
+                                EqualizerScreen(core, back = navigator::back)
                             entry != null -> PageScreen(
                                 core, entry, playing, open,
                                 retry = { navigator.load(core, entry) },
                                 back = navigator::back,
                             )
-                            navigator.tab == Tab.ACCOUNTS ->
-                                AccountsScreen(core, signInToSpotify, signInToSubsonic)
-                            chosen == null -> Hint("Entre em uma conta para começar.", "Contas") {
-                                navigator.go(Tab.ACCOUNTS)
+                            navigator.tab == Tab.SETTINGS ->
+                                SettingsScreen(core, open, signInToSpotify, signInToSubsonic)
+                            chosen == null -> Hint("Entre em uma conta para começar.", "Ajustes") {
+                                navigator.go(Tab.SETTINGS)
                             }
                             navigator.tab == Tab.SEARCH -> SearchScreen(core, chosen, playing, open)
                             else -> LibraryScreen(core, chosen, playing, open)

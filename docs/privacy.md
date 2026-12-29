@@ -20,7 +20,7 @@ These folders are private to the app, and Android keeps other apps from reading 
 
 The app turns off Android's backup, so that sign-ins are not copied to the cloud.
 
-**Sair** (Sign out) in **Contas** (Accounts) deletes that service's sign-in. To delete everything, clear the app's data in Android's settings or uninstall it.
+**Sair** (Sign out) in **Ajustes** (Settings) deletes that service's sign-in. To delete everything, clear the app's data in Android's settings or uninstall it.
 
 ## Permissions
 

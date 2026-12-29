@@ -17,12 +17,10 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -397,7 +395,7 @@ private fun DetailHead(core: Core, page: Page, detail: Detail) = Row(
 }
 
 @Composable
-fun AccountsScreen(
+fun AccountsSection(
     core: Core,
     signInToSpotify: () -> Unit,
     signInToSubsonic: (String, String, String) -> Unit,
@@ -405,10 +403,9 @@ fun AccountsScreen(
     val accounts by core.accounts.collectAsState()
     val signingIn by core.signingIn.collectAsState()
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text("Contas", style = MaterialTheme.typography.headlineMedium)
         if (signingIn != null) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -421,7 +418,7 @@ fun AccountsScreen(
         }
         for (account in accounts) {
             Row(
-                Modifier.widthIn(max = 560.dp).fillMaxWidth(),
+                Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {

@@ -15,14 +15,14 @@ Harmonica is an **unofficial** fork of [sonora-core](https://github.com/sonorahq
 - Album, playlist and artist pages
 - A full-screen player with the queue, shuffle and repeat
 - Background playback, with controls in the notification and media buttons
-- Smaller streams on mobile data and other metered networks
+- A ten-band equalizer with presets, bass and treble
+- Sound quality for each service, chosen separately for Wi-Fi and mobile data
 - Layouts for tablets, phones and phones on their side, in the system's colors on Android 12 and later
 
 ## What is missing
 
 - Downloads for offline listening
 - Lyrics
-- An equalizer and quality settings
 - An interface in other languages, as it is only in Brazilian Portuguese for now
 - A signed release
 

@@ -4,14 +4,14 @@ The interface is in Brazilian Portuguese. This guide gives each label as it appe
 
 ## Signing in to Spotify
 
-1. Open **Contas** (Accounts) and tap **Entrar no Spotify** (Sign in to Spotify).
+1. Open **Ajustes** (Settings) and, under **Contas** (Accounts), tap **Entrar no Spotify** (Sign in to Spotify).
 2. Approve it in the browser that opens. The app comes back to the front once the sign-in is done.
 
 A Premium account is required. The sign-in happens on Spotify's own page, so Harmonica never sees your password.
 
 ## Signing in to Subsonic
 
-1. Open **Contas** and fill in the server, username and password.
+1. Open **Ajustes** and, under **Contas**, fill in the server, username and password.
 2. On Android 17 and later, allow access to the local network when the system asks. A server at home cannot be reached without it.
 
 Include the protocol and the port in the address, as in `http://192.168.0.10:4533`. Without a protocol, the app uses `http://`. Prefer `https://` for a server exposed to the internet.
@@ -28,20 +28,32 @@ The app has been tested with Navidrome.
 
 ## Sound quality and mobile data
 
-The app follows the network Android is using. On a metered one, such as mobile data or a hotspot, it asks for smaller streams:
+The app follows the network Android is using. On a metered one, such as mobile data or a hotspot, it asks for smaller streams. These are the choices it starts with:
 
 | Service | Wi-Fi | Metered network |
 | --- | --- | --- |
 | Spotify | Vorbis at 320 kbps | Vorbis at 160 kbps |
 | Subsonic | The original file | Opus at up to 160 kbps, converted by the server |
 
+To change them, open **Ajustes** and pick another quality under **No Wi-Fi** (On Wi-Fi) or **Em dados móveis** (On mobile data) of each service. The song that is playing loads again where it is.
+
 A change of network applies from the next song that loads. The full-screen player shows what is playing under the progress bar.
 
-The Subsonic server has to be able to convert to Opus. To treat a Wi-Fi network as metered, change it in that network's settings in Android.
+The Subsonic server has to be able to convert to the format you choose. **Arquivo original** (Original file) asks for no conversion. To treat a Wi-Fi network as metered, change it in that network's settings in Android.
+
+## Equalizer and sound
+
+**Ajustes** → **Equalizador** (Equalizer) has presets, ten bands, bass and treble. It acts on every service.
+
+- Moving a band or choosing a preset turns the equalizer on. The switch at the top turns it off and keeps the curve.
+- **Personalizado** (Custom) brings back the last curve you drew.
+- **Evitar distorção** (Avoid distortion) lowers peaks that a boost would push over the limit.
+- **Zerar tudo** (Reset all) flattens the bands, bass and treble.
+
+Under **Som** (Sound), **Normalizar o volume** (Normalize volume) brings songs to a similar loudness, and **Sem pausa entre faixas** (No gap between songs) runs one song into the next.
 
 ## Known limitations
 
-- **Fixed quality:** the levels above cannot be changed in the app yet.
 - **No lossless Spotify:** the best quality is Vorbis at 320 kbps. On the desktop, Sonora plays lossless through Soloist, a player by Spotify that does not exist for Android.
 - **Refused Spotify accounts:** Spotify may deny audio keys to some accounts, even Premium ones. The core can play through the official app in that case, but Harmonica does not offer it yet.
 - **One account per service:** only one Spotify account and one Subsonic server can be added.

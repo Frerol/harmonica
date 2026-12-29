@@ -35,7 +35,8 @@ Read `docs/architecture.md` before changing how the parts of the app talk to eac
 - **Only `Core.kt` calls the core.** Screens and the service watch its flows. Callbacks from the core
   arrive on its own threads.
 - **Do not rename `NativeHost` or its package.** The core exports a JNI function under that name.
-- **Do not call `showAccount`.** It stops the music when the account on show changes.
+- **Do not call `showAccount`** outside `Core.readSettings`. Going from one account straight to another
+  stops the music, so that function always passes through none and ends there.
 - **Covers load through `Covers`**, which reads them through the core.
 - **Never log or commit addresses, tokens or credentials.** The cover addresses of a Subsonic server
   carry its sign-in.

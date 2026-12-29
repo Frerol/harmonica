@@ -14,9 +14,9 @@ import org.sonorahq.sonora.core.OriginKind
 import org.sonorahq.sonora.core.PlaylistRow
 import org.sonorahq.sonora.core.Track
 
-enum class Tab { LIBRARY, SEARCH, ACCOUNTS }
+enum class Tab { LIBRARY, SEARCH, SETTINGS }
 
-enum class PageKind { ALBUM, PLAYLIST, ARTIST, FOLDER }
+enum class PageKind { ALBUM, PLAYLIST, ARTIST, FOLDER, EQUALIZER }
 
 /** A page that opens on top of a tab. */
 data class Page(val kind: PageKind, val provider: String, val id: String, val name: String)
@@ -125,6 +125,8 @@ class Navigator : ViewModel() {
                 title = page.name,
                 rows = core.folder(page.provider, page.id),
             )
+            // Its screen reads the settings itself.
+            PageKind.EQUALIZER -> Unit
         }
     }
 }

@@ -29,7 +29,8 @@ The files are in `android/app/src/main/kotlin/app/harmonica`.
 | `Covers.kt` | Loads covers and keeps them in memory and on disk |
 | `Pages.kt` | Navigation and loading of open pages |
 | `MainActivity.kt` | Theme, screen structure, local network permission and browser sign-in |
-| `Screens.kt` | Library, search, detail pages and accounts |
+| `Screens.kt` | Library, search, detail pages and the accounts section |
+| `Settings.kt` | Settings and the equalizer |
 | `Player.kt` | Mini player, full-screen player and queue |
 | `Parts.kt` | Components several screens share |
 
@@ -65,4 +66,4 @@ The position is only sent to the `MediaSession` again when it is more than 1.5 s
 - **Covers go through the core.** It checks addresses and redirects, and reaches HTTP servers on the local network, which Android blocks by default for Kotlin code.
 - **The core stays untouched.** What is Harmonica's own lives outside `crates/`, so [updates](upstream.md) come in without conflicts.
 - **Only Spotify and Subsonic are offered.** The core carries other services, but the app shows only the two this project focuses on.
-- **`showAccount` is not called.** That function of the core stops the music when the account changes, and here the switch only changes what is on screen.
+- **No account is on show for the core.** Its `showAccount` stops the music when it goes from one account straight to another, and here the switch only changes what is on screen. `Core.readSettings` is the one exception: the core tells the quality choices of the account on show alone, so it names each one in turn, always passing through none, which leaves the music playing.
