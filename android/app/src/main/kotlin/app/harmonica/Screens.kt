@@ -1,0 +1,473 @@
+package app.harmonica
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryScrollableTabRow
+import androidx.compose.material3.Tab as TabHead
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import org.sonorahq.sonora.core.Account
+import org.sonorahq.sonora.core.Album
+import org.sonorahq.sonora.core.ArtistCard
+import org.sonorahq.sonora.core.Origin
+import org.sonorahq.sonora.core.OriginKind
+import org.sonorahq.sonora.core.Playlist
+import org.sonorahq.sonora.core.PlaylistRow
+import org.sonorahq.sonora.core.Track
+
+private val gridCells = GridCells.Adaptive(152.dp)
+private val libraryTabs = listOf("Playlists", "Músicas", "Álbuns", "Artistas")
+
+fun Album.page() = Page(PageKind.ALBUM, provider, id, name)
+fun Playlist.page() = Page(PageKind.PLAYLIST, provider, id, name)
+fun ArtistCard.page() = Page(PageKind.ARTIST, provider, id, name)
+
+/** The accounts to switch between, when there is more than one. */
+@Composable
+private fun AccountChips(core: Core, account: Account) {
+    val accounts by core.accounts.collectAsState()
+    if (accounts.size < 2) return
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (each in accounts) {
+            FilterChip(
+                selected = each.slug == account.slug,
+                onClick = { core.choose(each.slug) },
+                label = { Text(each.service) },
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LibraryScreen(core: Core, account: Account, playing: String?, open: (Page) -> Unit) {
+    val libraries by core.libraries.collectAsState()
+    val library = libraries[account.slug] ?: Library(refreshing = true)
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text("Biblioteca", style = MaterialTheme.typography.headlineMedium)
+            AccountChips(core, account)
+        }
+        PrimaryScrollableTabRow(tab, edgePadding = 8.dp) {
+            libraryTabs.forEachIndexed { index, name ->
+                TabHead(tab == index, { tab = index }, text = { Text(name) })
+            }
+        }
+        val empty = when (tab) {
+            0 -> library.playlists.isEmpty()
+            1 -> library.songs.isEmpty()
+            2 -> library.albums.isEmpty()
+            else -> library.artists.isEmpty()
+        }
+        PullToRefreshBox(
+            isRefreshing = library.refreshing,
+            onRefresh = { core.openLibrary(account.slug, refresh = true) },
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            when {
+                empty && library.refreshing -> Unit
+                empty -> Hint("Nada por aqui ainda.", "Atualizar") {
+                    core.openLibrary(account.slug, refresh = true)
+                }
+                tab == 0 -> PlaylistGrid(core, library.playlists, open)
+                tab == 1 -> SongList(core, account, library, playing, open)
+                tab == 2 -> LazyVerticalGrid(gridCells, contentPadding = PaddingValues(8.dp)) {
+                    items(library.albums, key = { it.id }) { album ->
+                        Card(core, album.name, album.artists, album.cover) { open(album.page()) }
+                    }
+                }
+                else -> LazyVerticalGrid(gridCells, contentPadding = PaddingValues(8.dp)) {
+                    items(library.artists, key = { it.id }) { artist ->
+                        Card(core, artist.name, "", artist.cover, round = true) { open(artist.page()) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlaylistGrid(core: Core, rows: List<PlaylistRow>, open: (Page) -> Unit) =
+    LazyVerticalGrid(gridCells, contentPadding = PaddingValues(8.dp)) {
+        items(rows) { row ->
+            when (row) {
+                is PlaylistRow.Folder -> {
+                    val folder = row.folder
+                    Column(Modifier.padding(4.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                open(Page(PageKind.FOLDER, folder.provider, folder.id, folder.name))
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Glyph(R.drawable.ic_folder, "Pasta")
+                            Text(
+                                folder.name,
+                                Modifier.padding(start = 8.dp),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+                is PlaylistRow.Playlist -> {
+                    val playlist = row.playlist
+                    Card(core, playlist.name, playlist.owner, playlist.cover) { open(playlist.page()) }
+                }
+            }
+        }
+    }
+
+@Composable
+private fun SongList(
+    core: Core,
+    account: Account,
+    library: Library,
+    playing: String?,
+    open: (Page) -> Unit,
+) {
+    val origin = remember(account.slug) { Origin(OriginKind.LIBRARY, "", "Biblioteca") }
+    LazyColumn(Modifier.fillMaxSize()) {
+        item {
+            PlayButtons(songs(library.songs.size)) { shuffled ->
+                core.playCollection(account.slug, origin, library.songs, shuffled)
+            }
+        }
+        items(library.songs.size) { index ->
+            TrackRow(core, library.songs, index, origin, playing, library.liked, open)
+        }
+    }
+}
+
+@Composable
+private fun PlayButtons(note: String, play: (shuffled: Boolean) -> Unit) = Row(
+    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+) {
+    Button({ play(false) }) {
+        Glyph(R.drawable.ic_play, null)
+        Text("Tocar", Modifier.padding(start = 8.dp))
+    }
+    OutlinedButton({ play(true) }) {
+        Glyph(R.drawable.ic_shuffle, null)
+        Text("Aleatório", Modifier.padding(start = 8.dp))
+    }
+    Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+fun SearchScreen(core: Core, account: Account, playing: String?, open: (Page) -> Unit) {
+    val search by core.results.collectAsState()
+    val libraries by core.libraries.collectAsState()
+    val liked = libraries[account.slug]?.liked.orEmpty()
+    val focus = LocalFocusManager.current
+    var query by rememberSaveable { mutableStateOf("") }
+    var asked by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(query, account.slug) {
+        val wanted = "${account.slug} $query"
+        // Coming back to the page finds its results as they were.
+        if (wanted == asked && core.results.value.found != null) return@LaunchedEffect
+        delay(300)
+        asked = wanted
+        core.search(account.slug, query)
+    }
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text("Busca", style = MaterialTheme.typography.headlineMedium)
+            AccountChips(core, account)
+        }
+        OutlinedTextField(
+            query, { query = it },
+            placeholder = { Text("O que você quer ouvir?") },
+            leadingIcon = { Glyph(R.drawable.ic_search, null) },
+            trailingIcon = {
+                if (query.isNotEmpty()) GlyphButton(R.drawable.ic_close, "Limpar") { query = "" }
+            },
+            singleLine = true,
+            shape = CircleShape,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        )
+        Box(Modifier.fillMaxWidth().padding(vertical = 8.dp).size(4.dp)) {
+            if (search.running) LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
+        val found = search.found ?: return@Column
+        val nothing = found.tracks.isEmpty() && found.albums.isEmpty() &&
+            found.artists.isEmpty() && found.playlists.isEmpty()
+        if (nothing) {
+            if (!search.running) Hint("Nada encontrado para “$query”.")
+            return@Column
+        }
+        LazyColumn(Modifier.fillMaxSize()) {
+            shelf("Artistas", found.artists) { artist ->
+                Card(core, artist.name, "", artist.cover, Modifier.width(128.dp), round = true) {
+                    open(artist.page())
+                }
+            }
+            shelf("Álbuns", found.albums) { album ->
+                Card(core, album.name, album.artists, album.cover, Modifier.width(152.dp)) {
+                    open(album.page())
+                }
+            }
+            shelf("Playlists", found.playlists) { playlist ->
+                Card(core, playlist.name, playlist.owner, playlist.cover, Modifier.width(152.dp)) {
+                    open(playlist.page())
+                }
+            }
+            if (found.tracks.isNotEmpty()) item { Heading("Músicas") }
+            tracks(core, found.tracks, Origin(OriginKind.SEARCH, "", query), playing, liked, open)
+        }
+    }
+}
+
+@Composable
+private fun Heading(text: String) = Text(
+    text,
+    Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+    style = MaterialTheme.typography.titleMedium,
+)
+
+private fun <T> androidx.compose.foundation.lazy.LazyListScope.shelf(
+    title: String,
+    all: List<T>,
+    card: @Composable (T) -> Unit,
+) {
+    if (all.isEmpty()) return
+    item { Heading(title) }
+    item { LazyRow(contentPadding = PaddingValues(horizontal = 8.dp)) { items(all) { card(it) } } }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.tracks(
+    core: Core,
+    tracks: List<Track>,
+    origin: Origin?,
+    playing: String?,
+    liked: Set<String>,
+    open: (Page) -> Unit,
+    numbered: Boolean = false,
+) = items(tracks.size) { index ->
+    TrackRow(core, tracks, index, origin, playing, liked, open, numbered)
+}
+
+@Composable
+fun PageScreen(
+    core: Core,
+    entry: Entry,
+    playing: String?,
+    open: (Page) -> Unit,
+    retry: () -> Unit,
+    back: () -> Unit,
+) {
+    val page = entry.page
+    val detail = entry.detail
+    val libraries by core.libraries.collectAsState()
+    val liked = libraries[page.provider]?.liked.orEmpty()
+    Column(Modifier.fillMaxSize()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            GlyphButton(R.drawable.ic_back, "Voltar", onClick = back)
+            Text(
+                detail?.title ?: page.name,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.titleMedium,
+            )
+        }
+        val problem = entry.problem
+        when {
+            detail == null && problem != null -> Hint(problem, "Tentar de novo", retry)
+            detail == null -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
+            page.kind == PageKind.FOLDER -> PlaylistGrid(core, detail.rows, open)
+            else -> LazyColumn(Modifier.fillMaxSize()) {
+                item { DetailHead(core, page, detail) }
+                tracks(
+                    core, detail.tracks, detail.origin, playing, liked, open,
+                    numbered = page.kind == PageKind.ALBUM,
+                )
+                if (detail.growing) {
+                    item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp)) }
+                } else if (problem != null) {
+                    item { TextButton(retry, Modifier.padding(8.dp)) { Text("$problem Tentar de novo") } }
+                }
+                shelf("Álbuns", detail.albums) { album ->
+                    val year = album.year.takeIf { it > 0 }?.toString().orEmpty()
+                    Card(core, album.name, year, album.cover, Modifier.width(152.dp)) {
+                        open(album.page())
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetailHead(core: Core, page: Page, detail: Detail) = Row(
+    Modifier.fillMaxWidth().padding(16.dp),
+    horizontalArrangement = Arrangement.spacedBy(16.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    val round = page.kind == PageKind.ARTIST
+    Cover(
+        core,
+        detail.cover?.let { core.largeCover(page.provider, it) },
+        MEDIUM,
+        Modifier.size(144.dp),
+        shape = if (round) CircleShape else RoundedCornerShape(12.dp),
+        standIn = if (round) R.drawable.ic_person else R.drawable.ic_music,
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            detail.title,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.headlineSmall,
+        )
+        Text(detail.subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val origin = detail.origin
+        if (origin != null && detail.tracks.isNotEmpty()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button({ core.playCollection(page.provider, origin, detail.tracks, false) }) {
+                    Glyph(R.drawable.ic_play, "Tocar")
+                }
+                OutlinedButton({ core.playCollection(page.provider, origin, detail.tracks, true) }) {
+                    Glyph(R.drawable.ic_shuffle, "Tocar em ordem aleatória")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun AccountsScreen(
+    core: Core,
+    signInToSpotify: () -> Unit,
+    signInToSubsonic: (String, String, String) -> Unit,
+) {
+    val accounts by core.accounts.collectAsState()
+    val signingIn by core.signingIn.collectAsState()
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text("Contas", style = MaterialTheme.typography.headlineMedium)
+        if (signingIn != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                CircularProgressIndicator(Modifier.size(24.dp))
+                Text("Entrando…")
+                TextButton(core::cancelSignIn) { Text("Cancelar") }
+            }
+        }
+        for (account in accounts) {
+            Row(
+                Modifier.widthIn(max = 560.dp).fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(account.service, style = MaterialTheme.typography.titleMedium)
+                    val state = if (account.away && !account.opening) " · sem conexão" else ""
+                    Text(account.name + state, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                OutlinedButton({ core.signOut(account.slug) }) { Text("Sair") }
+            }
+        }
+        if (accounts.none { it.kind == SPOTIFY }) {
+            Button(signInToSpotify, enabled = signingIn == null) { Text("Entrar no Spotify") }
+        }
+        if (accounts.none { it.kind == SUBSONIC }) {
+            SubsonicForm(enabled = signingIn == null, onSubmit = signInToSubsonic)
+        }
+    }
+}
+
+@Composable
+private fun SubsonicForm(enabled: Boolean, onSubmit: (String, String, String) -> Unit) {
+    var server by rememberSaveable { mutableStateOf("") }
+    var username by rememberSaveable { mutableStateOf("") }
+    // Not saveable, so the password never reaches the saved state of the activity.
+    var password by remember { mutableStateOf("") }
+    val wide = Modifier.widthIn(max = 560.dp).fillMaxWidth()
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Subsonic", style = MaterialTheme.typography.titleMedium)
+        OutlinedTextField(
+            server, { server = it }, wide,
+            label = { Text("Servidor") },
+            placeholder = { Text("http://192.168.0.10:4533") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+        )
+        OutlinedTextField(username, { username = it }, wide, label = { Text("Usuário") }, singleLine = true)
+        OutlinedTextField(
+            password, { password = it }, wide,
+            label = { Text("Senha") },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        )
+        Button(
+            onClick = { onSubmit(server, username, password) },
+            enabled = enabled && server.isNotBlank() && username.isNotBlank(),
+        ) { Text("Entrar no Subsonic") }
+    }
+}

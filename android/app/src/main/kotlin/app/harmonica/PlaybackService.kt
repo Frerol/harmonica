@@ -227,7 +227,7 @@ class PlaybackService : Service() {
         artLoading?.cancel()
         val address = track.cover ?: return
         artLoading = scope.launch {
-            art = core.picture(address) ?: return@launch
+            art = core.covers.load(address, 512) ?: return@launch
             core.playback.value?.let {
                 tellTrack(track, it)
                 notify(it)

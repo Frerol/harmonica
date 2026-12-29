@@ -1,31 +1,44 @@
 package app.harmonica
 
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.sonorahq.sonora.core.Account
+import org.sonorahq.sonora.core.AccountWatcher
+import org.sonorahq.sonora.core.Album
+import org.sonorahq.sonora.core.Arrangement
+import org.sonorahq.sonora.core.ArtistCard
 import org.sonorahq.sonora.core.CoreException
+import org.sonorahq.sonora.core.LibraryListener
 import org.sonorahq.sonora.core.Listener
+import org.sonorahq.sonora.core.Origin
 import org.sonorahq.sonora.core.Playback
 import org.sonorahq.sonora.core.PlayerNotice
+import org.sonorahq.sonora.core.Playlist
+import org.sonorahq.sonora.core.PlaylistRow
 import org.sonorahq.sonora.core.Problem
 import org.sonorahq.sonora.core.Queue
+import org.sonorahq.sonora.core.QueuePlace
+import org.sonorahq.sonora.core.Repeat
 import org.sonorahq.sonora.core.SearchResults
 import org.sonorahq.sonora.core.SearchSink
 import org.sonorahq.sonora.core.SessionNotice
+import org.sonorahq.sonora.core.Sieve
+import org.sonorahq.sonora.core.SignInProblem
 import org.sonorahq.sonora.core.SignInPrompt
 import org.sonorahq.sonora.core.SignInPrompts
 import org.sonorahq.sonora.core.SignInRequest
@@ -33,25 +46,82 @@ import org.sonorahq.sonora.core.Sonora
 import org.sonorahq.sonora.core.Together
 import org.sonorahq.sonora.core.Track
 import org.sonorahq.sonora.model.NativeHost
+import java.util.concurrent.ConcurrentHashMap
 
 const val SPOTIFY = "spotify"
 const val SUBSONIC = "subsonic"
 private const val TAG = "Harmonica"
+private const val CHOSEN = "account"
+
+/** The lists in the order the service keeps them, with nothing left out. */
+private val plain = Arrangement(null, Sieve(null, null, null, false, false, false), 0uL)
+
+/** What an account has saved. */
+data class Library(
+    val songs: List<Track> = emptyList(),
+    val liked: Set<String> = emptySet(),
+    val albums: List<Album> = emptyList(),
+    val artists: List<ArtistCard> = emptyList(),
+    val playlists: List<PlaylistRow> = emptyList(),
+    val refreshing: Boolean = false,
+)
+
+data class Search(val found: SearchResults? = null, val running: Boolean = false)
+
+fun explain(error: Throwable): String = when (error) {
+    is CoreException.Offline -> "Sem resposta do servidor. Confira o endereço e a rede."
+    is CoreException.Busy -> "O serviço pediu para ir mais devagar. Tente de novo em instantes."
+    is CoreException.Blocked -> "O serviço recusa esta rede."
+    is CoreException.NotSignedIn -> "Esta conta não está conectada."
+    is CoreException.SignIn -> when (error.problem) {
+        SignInProblem.PASSWORD -> "Usuário ou senha incorretos."
+        SignInProblem.PREMIUM -> "O Spotify só toca aqui com uma conta Premium."
+        SignInProblem.NETWORK -> "Sem resposta do serviço durante o login."
+        else -> "O login não deu certo (${error.problem.name.lowercase()})."
+    }
+    else -> "Algo deu errado: ${error.message ?: error.javaClass.simpleName}"
+}
+
+private fun explain(problem: Problem): String = when (problem) {
+    is Problem.Unavailable -> "Esta faixa não está disponível."
+    is Problem.TimedOut -> "A faixa demorou demais para carregar."
+    is Problem.Offline -> "Sem conexão. A música volta quando a rede voltar."
+    is Problem.Denied -> "O serviço não deixa esta conta tocar no Harmonica."
+    is Problem.Stopped -> "Várias faixas seguidas falharam, então a reprodução parou."
+    else -> "A faixa não tocou (${problem.javaClass.simpleName})."
+}
 
 /** The Rust core and what the screens show of it. One lives as long as the process. */
 class Core(context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val prefs = context.getSharedPreferences("harmonica", Context.MODE_PRIVATE)
     private val sonora: Sonora
+    val covers: Covers
     private var searching: Job? = null
 
     private val _accounts = MutableStateFlow<List<Account>>(emptyList())
     val accounts = _accounts.asStateFlow()
 
+    private val _chosen = MutableStateFlow(prefs.getString(CHOSEN, null))
+
+    /** The account the library and the search show. */
+    val account = combine(_accounts, _chosen) { accounts, chosen ->
+        accounts.firstOrNull { it.slug == chosen } ?: accounts.firstOrNull()
+    }.stateIn(scope, SharingStarted.Eagerly, null)
+
     private val _playback = MutableStateFlow<Playback?>(null)
     val playback = _playback.asStateFlow()
 
-    private val _results = MutableStateFlow<List<Track>>(emptyList())
+    private val _queue = MutableStateFlow<Queue?>(null)
+    val queue = _queue.asStateFlow()
+
+    private val _results = MutableStateFlow(Search())
     val results = _results.asStateFlow()
+
+    /** The library of every account by its slug, as far as it is in. */
+    private val _libraries = MutableStateFlow<Map<String, Library>>(emptyMap())
+    val libraries = _libraries.asStateFlow()
+    private val libraryReads = ConcurrentHashMap<String, Job>()
 
     /** The service whose sign-in is under way. */
     private val _signingIn = MutableStateFlow<String?>(null)
@@ -65,14 +135,32 @@ class Core(context: Context) {
         val caches = context.cacheDir.apply { mkdirs() }
         NativeHost.attach(context.applicationContext, files.path, caches.path)
         sonora = Sonora.start(caches.resolve("core.log").path, files.path, Ears())
+        covers = Covers(caches.resolve("covers")) { sonora.picture(it) }
         _accounts.value = sonora.accounts()
+        sonora.watchLibrary(object : LibraryListener {
+            override fun changed(provider: String) = readLibrary(provider)
+        })
         for (account in _accounts.value) {
             scope.launch {
                 attempt("restore ${account.slug}") { sonora.restore(account.slug) }
                 refreshAccounts()
+                openLibrary(account.slug)
             }
         }
+        sonora.watchAccounts(object : AccountWatcher {
+            override fun returned(slug: String) {
+                refreshAccounts()
+                openLibrary(slug)
+            }
+
+            override fun lapsed(slug: String, problem: SignInProblem) {
+                refreshAccounts()
+                _messages.tryEmit("A sessão de $slug expirou. Entre de novo em Contas.")
+            }
+        })
     }
+
+    // Accounts
 
     /** Signs in to Spotify. `open` shows the page it asks for and `done` runs when it is over. */
     fun signInToSpotify(open: (String) -> Unit, done: () -> Unit) =
@@ -92,29 +180,174 @@ class Core(context: Context) {
 
     fun signOut(slug: String) {
         sonora.signOut(slug)
-        _results.value = emptyList()
+        libraryReads.remove(slug)?.cancel()
+        _libraries.update { it - slug }
+        _results.value = Search()
         refreshAccounts()
     }
 
+    fun choose(slug: String) {
+        prefs.edit().putString(CHOSEN, slug).apply()
+        _chosen.value = slug
+        searching?.cancel()
+        _results.value = Search()
+    }
+
+    /** Asks again for accounts that could not be reached, as when the app comes to the front. */
+    fun wake() = sonora.checkAccounts()
+
+    private fun signIn(
+        kind: String,
+        request: SignInRequest,
+        open: (String) -> Unit,
+        done: () -> Unit,
+    ) {
+        val slug = sonora.services().firstOrNull { it.kind == kind }?.slug
+        if (slug == null || !_signingIn.compareAndSet(null, slug)) return
+        val prompts = object : SignInPrompts {
+            override fun prompt(prompt: SignInPrompt) {
+                when (prompt) {
+                    is SignInPrompt.Url -> open(prompt.url)
+                    is SignInPrompt.Window -> open(prompt.url)
+                    else -> Log.w(TAG, "unexpected sign-in prompt for $slug")
+                }
+            }
+        }
+        scope.launch {
+            try {
+                val through = attempt("sign in to $slug") { sonora.signIn(slug, request, prompts) }
+                if (through) openLibrary(slug)
+            } finally {
+                _signingIn.value = null
+                refreshAccounts()
+                done()
+            }
+        }
+    }
+
+    private fun refreshAccounts() {
+        _accounts.value = sonora.accounts()
+    }
+
+    // Library and pages
+
+    fun openLibrary(slug: String, refresh: Boolean = false) {
+        scope.launch {
+            amend(slug) { it.copy(refreshing = true) }
+            attempt("library of $slug") { sonora.openLibrary(slug, refresh) }
+            amend(slug) { it.copy(refreshing = false) }
+            readLibrary(slug)
+        }
+    }
+
+    /** Copies the lists of a library over. A burst of changes ends in one read. */
+    private fun readLibrary(slug: String) {
+        libraryReads.compute(slug) { _, before ->
+            before?.cancel()
+            scope.launch {
+                delay(150)
+                val songs = quietly { sonora.librarySongs(slug, plain).rows }
+                val liked = quietly { sonora.likedTracks(slug, false) }
+                val albums = quietly { sonora.libraryAlbums(slug, plain).rows }
+                val artists = quietly { sonora.libraryArtists(slug, plain).rows }
+                val playlists = quietly { sonora.libraryPlaylists(slug, plain).rows }
+                amend(slug) { old ->
+                    old.copy(
+                        songs = songs ?: old.songs,
+                        liked = liked?.mapTo(HashSet()) { it.id } ?: old.liked,
+                        albums = albums ?: old.albums,
+                        artists = artists ?: old.artists,
+                        playlists = playlists ?: old.playlists,
+                    )
+                }
+            }
+        }
+    }
+
+    private fun amend(slug: String, change: (Library) -> Library) =
+        _libraries.update { it + (slug to change(it[slug] ?: Library())) }
+
+    fun setLiked(track: Track, liked: Boolean) {
+        fun mark(on: Boolean) = amend(track.provider) {
+            it.copy(liked = if (on) it.liked + track.id else it.liked - track.id)
+        }
+        mark(liked)
+        scope.launch {
+            val done = attempt("like") { sonora.setTrackLiked(track.provider, track.id, liked) }
+            if (!done) mark(!liked)
+        }
+    }
+
+    suspend fun album(provider: String, id: String) = sonora.album(provider, id)
+
+    suspend fun artist(provider: String, id: String) = sonora.artist(provider, id)
+
+    suspend fun folder(provider: String, id: String) = sonora.folderPlaylists(provider, id).orEmpty()
+
+    /** Reads a playlist and hands `show` its first songs, and all of them once they are in. */
+    suspend fun playlist(
+        provider: String,
+        id: String,
+        show: (Playlist, List<Track>, whole: Boolean) -> Unit,
+    ) {
+        val head = sonora.playlist(provider, id)
+        show(head.playlist, head.tracks, false)
+        sonora.finishPlaylist(provider, id)
+        show(head.playlist, sonora.playlistRows(provider, id, plain).rows, true)
+    }
+
+    fun largeCover(provider: String, cover: String) = sonora.coverLarge(provider, cover)
+
     fun search(provider: String, query: String) {
         searching?.cancel()
-        _results.value = emptyList()
-        if (query.isBlank()) return
+        if (query.isBlank()) {
+            _results.value = Search()
+            return
+        }
+        _results.update { it.copy(running = true) }
         searching = scope.launch {
             val job = coroutineContext[Job]
             val sink = object : SearchSink {
                 override fun results(results: SearchResults) {
-                    if (job?.isActive == true) _results.value = results.tracks
+                    if (job?.isActive == true) _results.value = Search(results, running = true)
                 }
             }
             attempt("search") { sonora.search(provider, query, sink) }
+            _results.update { it.copy(running = false) }
         }
     }
 
-    fun play(tracks: List<Track>, index: Int) {
+    // Player
+
+    fun play(tracks: List<Track>, index: Int, origin: Origin?) {
         val provider = tracks[index].provider
-        _playback.value = sonora.play(provider, tracks.map { it.id }, index.toUInt(), null)
+        _playback.value = sonora.play(provider, tracks.map { it.id }, index.toUInt(), origin)
     }
+
+    /** Plays a whole collection, of which `known` are the songs its page shows. */
+    fun playCollection(provider: String, origin: Origin, known: List<Track>, shuffled: Boolean) {
+        val playback = sonora.playKnown(provider, origin, shuffled, known.map { it.id })
+        if (playback != null) {
+            _playback.value = playback
+            return
+        }
+        scope.launch {
+            attempt("play") { sonora.playCollection(provider, origin, shuffled) }
+        }
+    }
+
+    fun enqueue(track: Track, place: QueuePlace) {
+        sonora.queueTracks(track.provider, listOf(track.id), place)
+        _messages.tryEmit("Na fila: ${track.name}")
+    }
+
+    fun jump(uid: String) {
+        _playback.value = sonora.jump(uid)
+    }
+
+    fun removeQueued(uid: String) = sonora.removeQueued(uid)
+
+    fun clearUpcoming() = sonora.clearUpcoming()
 
     fun toggle() {
         _playback.value = sonora.togglePlay()
@@ -138,56 +371,37 @@ class Core(context: Context) {
 
     fun seek(positionMs: Long) = sonora.seek(positionMs.toULong())
 
-    /** The picture at `address`, which the core reads since it may lie on a server at home. */
-    suspend fun picture(address: String): Bitmap? = try {
-        val bytes = sonora.picture(address)
-        withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }
+    fun toggleShuffle() {
+        _playback.value = sonora.setShuffle(_playback.value?.shuffle != true)
+    }
+
+    fun turnRepeat() {
+        val next = when (_playback.value?.repeat) {
+            Repeat.OFF, null -> Repeat.ALL
+            Repeat.ALL -> Repeat.ONE
+            Repeat.ONE -> Repeat.OFF
+        }
+        _playback.value = sonora.setRepeat(next)
+    }
+
+    /** Runs `work` and tells the listener when it fails. Answers whether it went through. */
+    private suspend fun attempt(what: String, work: suspend () -> Unit): Boolean = try {
+        work()
+        true
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        Log.w(TAG, "$what failed", error)
+        val given = error is CoreException.SignIn && error.problem == SignInProblem.CANCELLED
+        if (!given) _messages.tryEmit(explain(error))
+        false
+    }
+
+    private suspend fun <T> quietly(read: suspend () -> T): T? = try {
+        read()
     } catch (error: CoreException) {
-        Log.w(TAG, "a cover did not load: ${error.javaClass.simpleName}")
+        Log.w(TAG, "a list did not load: ${error.javaClass.simpleName}")
         null
-    }
-
-    private fun signIn(
-        kind: String,
-        request: SignInRequest,
-        open: (String) -> Unit,
-        done: () -> Unit,
-    ) {
-        val slug = sonora.services().firstOrNull { it.kind == kind }?.slug
-        if (slug == null || !_signingIn.compareAndSet(null, slug)) return
-        val prompts = object : SignInPrompts {
-            override fun prompt(prompt: SignInPrompt) {
-                when (prompt) {
-                    is SignInPrompt.Url -> open(prompt.url)
-                    is SignInPrompt.Window -> open(prompt.url)
-                    else -> Log.w(TAG, "unexpected sign-in prompt for $slug")
-                }
-            }
-        }
-        scope.launch {
-            try {
-                attempt("sign in to $slug") { sonora.signIn(slug, request, prompts) }
-            } finally {
-                _signingIn.value = null
-                refreshAccounts()
-                done()
-            }
-        }
-    }
-
-    private fun refreshAccounts() {
-        _accounts.value = sonora.accounts()
-    }
-
-    private suspend fun attempt(what: String, work: suspend () -> Unit) {
-        try {
-            work()
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Exception) {
-            Log.w(TAG, "$what failed", error)
-            _messages.tryEmit(if (error is CoreException.Offline) "Sem resposta do servidor. Confira o endereço, a porta e a rede." else "$what: ${error.message ?: error.javaClass.simpleName}")
-        }
     }
 
     private inner class Ears : Listener {
@@ -199,12 +413,15 @@ class Core(context: Context) {
             _playback.update { it?.copy(positionMs = positionMs, durationMs = durationMs) }
         }
 
-        override fun problem(problem: Problem) {
-            Log.w(TAG, "playback problem: $problem")
-            _messages.tryEmit("Não tocou: $problem")
+        override fun queue(queue: Queue) {
+            _queue.value = queue
         }
 
-        override fun queue(queue: Queue) = Unit
+        override fun problem(problem: Problem) {
+            Log.w(TAG, "playback problem: $problem")
+            _messages.tryEmit(explain(problem))
+        }
+
         override fun notice(notice: PlayerNotice) = Unit
         override fun session(together: Together) = Unit
         override fun sessionNotice(notice: SessionNotice) = Unit

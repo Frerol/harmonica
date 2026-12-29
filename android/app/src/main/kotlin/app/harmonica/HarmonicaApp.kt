@@ -19,6 +19,7 @@ class HarmonicaApp : Application() {
     override fun onCreate() {
         super.onCreate()
         core = Core(this)
+        scope.launch(Dispatchers.IO) { core.covers.trim() }
         scope.launch {
             core.playback.map { it?.active == true }.distinctUntilChanged().collect { active ->
                 if (active) startPlaybackService()
