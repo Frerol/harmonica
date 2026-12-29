@@ -1,4 +1,66 @@
-# sonora-core
+# Harmonica
+
+An Android music player for Spotify and Subsonic, in Kotlin and Compose over a fork of sonora-core.
+This first part is about Harmonica and wins wherever the two disagree. The second part, inherited
+from Sonora, is about the Rust core.
+
+## Layout
+
+```
+android/    the app: everything the listener sees, and background playback
+docs/       usage, building, architecture, privacy and following upstream
+crates/     the Rust core, from sonora-core
+scripts/    the core's build scripts, from sonora-core
+```
+
+Read `docs/architecture.md` before changing how the parts of the app talk to each other.
+
+## Scope
+
+- **Spotify and Subsonic only.** The core carries other services, but the app does not offer them.
+- The project is at an early stage. Do not prepare releases or signed builds unless asked to.
+- Nothing that gets around a subscription, or that extracts or exports protected content.
+
+## Language
+
+- **All documentation is in English**: the README, everything in `docs/`, this file and any other
+  Markdown. So are code, comments, commit messages and pull requests.
+- The app's interface is in Brazilian Portuguese. Documentation quotes a label as it is on screen,
+  with its meaning in English beside it.
+
+## Rules
+
+- **Leave `crates/` alone.** Merges from upstream stay clean that way. When a change there cannot be
+  avoided, keep it small and say why in the commit.
+- **Only `Core.kt` calls the core.** Screens and the service watch its flows. Callbacks from the core
+  arrive on its own threads.
+- **Do not rename `NativeHost` or its package.** The core exports a JNI function under that name.
+- **Do not call `showAccount`.** It stops the music when the account on show changes.
+- **Covers load through `Covers`**, which reads them through the core.
+- **Never log or commit addresses, tokens or credentials.** The cover addresses of a Subsonic server
+  carry its sign-in.
+- **Every icon-only button has a label** for screen readers.
+- **Keep the documentation true.** A change to what the app does, needs or stores updates `README.md`
+  and `docs/` in the same commit.
+
+## Building and checks
+
+```sh
+scripts/mobile android target/mobile-android       # the core, only after a change in crates/
+cd android && ./gradlew :app:assembleDebug         # the app
+```
+
+`docs/building.md` has the versions and the environment both need. The app has no automated tests,
+so try a change on a device, in both a tablet and a phone layout when it touches a screen.
+
+## Commits
+
+Conventional Commits, as in the core: `type(scope): description`, imperative and lowercase. The scope
+of the app is `android`. Work goes on the `harmonica` branch.
+
+---
+
+# The core (inherited from sonora-core)
 
 The part of Sonora every app shares: the providers, the sound path, lyrics, scrobbling, what is
 kept on disk and the rules of listening. No UI toolkit anywhere.

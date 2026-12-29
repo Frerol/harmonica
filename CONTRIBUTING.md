@@ -1,31 +1,25 @@
-# Contribuir
+# Contributing
 
-O projeto está no começo e muda rápido. Antes de um trabalho grande, abra uma issue para combinar a direção.
+The project is young and changes quickly. Before starting on something large, open an issue to agree on the direction.
 
-## Relatar um problema
+## Reporting a problem
 
-Abra uma [issue](https://github.com/Frerol/harmonica/issues) com:
+Open an [issue](https://github.com/Frerol/harmonica/issues) with:
 
-- o que você fez, o que esperava e o que aconteceu;
-- o aparelho e a versão do Android;
-- o serviço envolvido e, no caso do Subsonic, qual servidor e versão;
-- o trecho relevante dos [registros](docs/uso.md#ler-os-registros).
+- what you did, what you expected and what happened;
+- the device and its Android version;
+- the service involved and, for Subsonic, which server and version;
+- the relevant part of the [logs](docs/usage.md#reading-the-logs).
 
-**Remova endereços, usuários, senhas e tokens antes de publicar.** Não leve problemas do Harmonica aos canais do Sonora, a menos que eles também aconteçam nos apps do Sonora.
+**Remove addresses, usernames, passwords and tokens before publishing.** Do not take Harmonica's problems to Sonora's channels unless they also happen in Sonora's own apps.
 
-## Propor uma mudança
+## Proposing a change
 
-1. [Compile](docs/compilar.md) o projeto e leia a [arquitetura](docs/arquitetura.md).
-2. Trabalhe em `android/` e `docs/`. Mudanças em `crates/` dificultam [acompanhar o Sonora](docs/upstream.md) e, em geral, devem ir para lá.
-3. Teste no aparelho e conte no pull request o que testou.
-4. Atualize a documentação que a mudança afetar.
+1. [Build](docs/building.md) the project and read the [architecture](docs/architecture.md).
+2. Leave `crates/` alone. Changes there make it harder to [follow Sonora](docs/upstream.md) and usually belong in the original project.
+3. Test on a device, and say in the pull request what you tested.
+4. Update the documentation the change affects.
 
-## Convenções
+The conventions for code, language and commits are in [`AGENTS.md`](AGENTS.md).
 
-- Código, comentários e commits em inglês, como no núcleo. Interface e documentação em português.
-- Commits no formato `tipo(escopo): descrição`, por exemplo `fix(android): keep the queue after a restart`.
-- Um comentário explica o porquê ou o que não é óbvio, não o que a linha já diz.
-- Telas não chamam o núcleo diretamente. Tudo passa por `Core.kt`.
-- Botões só com ícone precisam de uma descrição para leitores de tela.
-
-Ao contribuir, você concorda em distribuir sua contribuição sob a GPL-3.0 ou posterior.
+By contributing, you agree to release your contribution under the GPL-3.0 or later.

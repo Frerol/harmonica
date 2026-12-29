@@ -1,16 +1,16 @@
-# Acompanhar o Sonora
+# Following Sonora
 
-O Harmonica parte do [sonora-core](https://github.com/sonorahq/sonora-core) e guarda todo o histórico dele. Os serviços mudam com frequência, e as correções costumam aparecer lá primeiro.
+Harmonica starts from [sonora-core](https://github.com/sonorahq/sonora-core) and keeps its whole history. The services change often, and fixes tend to appear there first.
 
-## Trazer as atualizações
+## Bringing in updates
 
-Uma vez, em um clone novo:
+Once, in a new clone:
 
 ```sh
 git remote add upstream https://github.com/sonorahq/sonora-core
 ```
 
-A cada atualização, a partir da branch `harmonica`:
+For each update, from the `harmonica` branch:
 
 ```sh
 git fetch upstream
@@ -18,24 +18,28 @@ git log --oneline harmonica..upstream/main
 git merge upstream/main
 ```
 
-Depois do merge, [compile](compilar.md) o núcleo e o app de novo, nessa ordem. Se a API do núcleo mudou, o Kotlin deixa de compilar e os erros mostram onde ajustar, quase sempre em `Core.kt`.
+After the merge, [build](building.md) the core and the app again, in that order. If the core's API changed, the Kotlin code stops compiling and the errors show where to adjust, almost always in `Core.kt`.
 
-Antes de enviar, teste no aparelho o login, a busca e uma faixa de cada serviço.
+Before pushing, test the sign-in, the search and one song of each service on a device.
 
-## Conflitos
+## Conflicts
 
-O único arquivo do Sonora que o Harmonica altera é o `README.md`. Se ele entrar em conflito, fique com a versão daqui:
+Harmonica changes two of Sonora's files:
 
-```sh
-git checkout --ours README.md
-git add README.md
-```
+- **`README.md`** is entirely ours. Keep our version:
 
-Para continuar assim, mantenha as mudanças em `android/` e `docs/`. Uma correção que sirva também ao Sonora deve ser proposta ao projeto original.
+  ```sh
+  git checkout --ours README.md
+  git add README.md
+  ```
 
-## O que observar em cada atualização
+- **`AGENTS.md`** has our guidelines first and Sonora's below them, under "The core (inherited from sonora-core)". Keep our part and take their changes to the rest.
 
-- `rust-toolchain.toml`: um Rust novo exige instalar o alvo Android outra vez.
-- `crates/mobile/src/android.rs`: o nome da função `attach` precisa bater com o `NativeHost.kt`.
-- `.github/actions/ndk/action.yml`: mostra o NDK com que o Sonora compila.
-- Os workflows em `.github/workflows` são os do Sonora e só rodam sozinhos na branch `main` ou em pull requests.
+To keep it that way, leave `crates/` alone. A fix that would help Sonora too should be proposed to the original project.
+
+## What to watch for
+
+- `rust-toolchain.toml`: a new Rust version means installing the Android target again.
+- `crates/mobile/src/android.rs`: the name of the `attach` function has to match `NativeHost.kt`.
+- `.github/actions/ndk/action.yml`: shows the NDK Sonora builds with.
+- The workflows in `.github/workflows` are Sonora's. They run by themselves only on the `main` branch or on pull requests.

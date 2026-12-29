@@ -1,0 +1,65 @@
+# Architecture
+
+Harmonica has two halves. The **core**, in Rust, knows how to talk to the services, build the queue and produce the sound. The **app**, in Kotlin, draws the screens and takes care of what only Android offers.
+
+```
+android/  (Kotlin, Compose)
+   screens ── Navigator ── Core ── PlaybackService
+                            │
+                   UniFFI bindings + JNA
+                            │
+crates/mobile  (Rust)  the Sonora object
+   ├─ spotify, subsonic, …   the services
+   ├─ logic, archive         the queue, the rules and what is kept on disk
+   └─ engine, sound          decoding and output through AAudio
+```
+
+The second part of the root [`AGENTS.md`](../AGENTS.md), inherited from Sonora, describes each crate of the core. This document is about the app.
+
+## The app, file by file
+
+The files are in `android/app/src/main/kotlin/app/harmonica`.
+
+| File | Role |
+| --- | --- |
+| `HarmonicaApp.kt` | Creates `Core` and starts the service when music begins |
+| `Core.kt` | The only door to the core; exposes state as `StateFlow` |
+| `PlaybackService.kt` | Background playback, notification, audio focus and media buttons |
+| `Covers.kt` | Loads covers and keeps them in memory and on disk |
+| `Pages.kt` | Navigation and loading of open pages |
+| `MainActivity.kt` | Theme, screen structure, local network permission and browser sign-in |
+| `Screens.kt` | Library, search, detail pages and accounts |
+| `Player.kt` | Mini player, full-screen player and queue |
+| `Parts.kt` | Components several screens share |
+
+`org/sonorahq/sonora/model/NativeHost.kt` is in another package on purpose. The core exports its `attach` function under that full name, so the package and the class cannot be renamed on the Kotlin side alone.
+
+## How the parts talk
+
+**Startup.** `NativeHost.attach` hands the core the app's context and folders. It has to come before `Sonora.start`, because the core reads the folders from environment variables. `Core` then restores every account that was kept.
+
+**From the app to the core.** A tap calls `Core`, which calls the `Sonora` object. The player's functions answer at once with the expected state, so the screen reacts without delay.
+
+**From the core to the app.** The actual state follows through the `Listener` interface, on threads of the core. `Core` publishes it as `StateFlow`, and the screens and the service only watch.
+
+**Libraries.** The core says that a library changed, but not what changed. `Core` waits 150 ms to gather a burst of notices and then reads every list again.
+
+**Pages.** Each open page is an `Entry`, which holds what it loaded. Going back to it makes no new request. The stack lives in a `ViewModel` and survives rotation.
+
+## Background playback
+
+The sound is played by the core, not by Android. `PlaybackService` therefore does what a system player would:
+
+- keeps the process alive as a foreground service, and holds the CPU and Wi-Fi locks while there is music;
+- requests audio focus, pauses when another app takes it and resumes after short interruptions;
+- pauses when headphones are disconnected;
+- publishes a `MediaSession`, used by the notification, the lock screen and media buttons.
+
+The position is only sent to the `MediaSession` again when it is more than 1.5 s away from what the system already works out by itself.
+
+## Decisions
+
+- **Covers go through the core.** It checks addresses and redirects, and reaches HTTP servers on the local network, which Android blocks by default for Kotlin code.
+- **The core stays untouched.** What is Harmonica's own lives outside `crates/`, so [updates](upstream.md) come in without conflicts.
+- **Only Spotify and Subsonic are offered.** The core carries other services, but the app shows only the two this project focuses on.
+- **`showAccount` is not called.** That function of the core stops the music when the account changes, and here the switch only changes what is on screen.

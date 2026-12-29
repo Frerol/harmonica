@@ -1,61 +1,61 @@
 # Harmonica
 
-Um player de música para Android que junta o **Spotify** e o seu **servidor Subsonic** (Navidrome e compatíveis) em um só app, para tablet e celular.
+A music player for Android that brings **Spotify** and your own **Subsonic server** (Navidrome and compatible ones) together in one app, for tablets and phones.
 
-O Harmonica é um fork **não oficial** do [sonora-core](https://github.com/sonorahq/sonora-core), o núcleo em Rust do [Sonora](https://github.com/sonorahq/sonora). O núcleo cuida dos serviços, da fila e do áudio. A interface Android, em Kotlin e Jetpack Compose, é própria deste projeto. Ele não é mantido nem endossado pela equipe do Sonora, pelo Spotify ou pelo Subsonic.
+Harmonica is an **unofficial** fork of [sonora-core](https://github.com/sonorahq/sonora-core), the Rust core of [Sonora](https://github.com/sonorahq/sonora). The core handles the services, the queue and the sound. The Android interface, written in Kotlin and Jetpack Compose, is this project's own. It is not maintained or endorsed by the Sonora team, Spotify or Subsonic.
 
 > [!WARNING]
-> **O projeto está em fase inicial.** Ainda não há versão para download: para usar, é preciso [compilar](docs/compilar.md). Coisas podem quebrar ou mudar sem aviso.
+> **This is an early-stage project.** There is no release to download yet, so using it means [building it](docs/building.md). Things may break or change without notice.
 
-## O que já funciona
+## What works
 
-- Login no Spotify e em um servidor Subsonic, com as duas contas abertas ao mesmo tempo
-- Biblioteca com playlists, músicas, álbuns e artistas
-- Busca por músicas, álbuns, artistas e playlists
-- Páginas de álbum, playlist e artista
-- Player em tela cheia, com fila, ordem aleatória e repetição
-- Reprodução em segundo plano, com controles na notificação e botões de mídia
-- Layout para tablet, celular e celular deitado, com as cores do sistema no Android 12 ou superior
+- Signing in to Spotify and to a Subsonic server, with both accounts open at once
+- A library of playlists, songs, albums and artists
+- Search across songs, albums, artists and playlists
+- Album, playlist and artist pages
+- A full-screen player with the queue, shuffle and repeat
+- Background playback, with controls in the notification and media buttons
+- Layouts for tablets, phones and phones on their side, in the system's colors on Android 12 and later
 
-## O que ainda falta
+## What is missing
 
-- Downloads para ouvir offline
-- Letras
-- Equalizador e ajustes de qualidade
-- Economia de dados na rede móvel ([detalhes](docs/uso.md#limitações-conhecidas))
-- Interface em outros idiomas
-- Uma versão assinada para instalar
+- Downloads for offline listening
+- Lyrics
+- An equalizer and quality settings
+- Saving data on mobile networks ([details](docs/usage.md#known-limitations))
+- An interface in other languages, as it is only in Brazilian Portuguese for now
+- A signed release
 
-A lista mostra o que falta, não uma ordem nem uma promessa de datas.
+This is a list of gaps, not an order of work or a promise of dates.
 
-## Requisitos
+## Requirements
 
-- Android 8.0 ou superior, em aparelho arm64
-- Para o Spotify, uma conta **Premium**
-- Para o Subsonic, um servidor que o aparelho consiga acessar
+- Android 8.0 or later on an arm64 device
+- For Spotify, a **Premium** account
+- For Subsonic, a server the device can reach
 
-## Documentação
+## Documentation
 
-| Documento | Conteúdo |
+| Document | Contents |
 | --- | --- |
-| [Uso](docs/uso.md) | Entrar nas contas, limitações e solução de problemas |
-| [Compilar](docs/compilar.md) | Preparar o ambiente, gerar e instalar o app |
-| [Arquitetura](docs/arquitetura.md) | Como o app e o núcleo se dividem e conversam |
-| [Privacidade](docs/privacidade.md) | O que fica no aparelho, o que sai dele e as permissões |
-| [Acompanhar o Sonora](docs/upstream.md) | Trazer as atualizações do sonora-core |
-| [Contribuir](CONTRIBUTING.md) | Relatar problemas e propor mudanças |
+| [Usage](docs/usage.md) | Signing in, known limitations and troubleshooting |
+| [Building](docs/building.md) | Setting up the tools, building and installing the app |
+| [Architecture](docs/architecture.md) | How the app and the core are split and talk to each other |
+| [Privacy](docs/privacy.md) | What stays on the device, what leaves it, and permissions |
+| [Following Sonora](docs/upstream.md) | Bringing in updates from sonora-core |
+| [Contributing](CONTRIBUTING.md) | Reporting problems and proposing changes |
 
-## Uso responsável
+## Responsible use
 
-O Harmonica toca o que a sua conta já dá direito de ouvir. Assim como o Sonora, ele não serve para contornar assinaturas nem para extrair, converter ou distribuir conteúdo protegido, e recursos com esse fim não serão aceitos.
+Harmonica plays what your account already entitles you to hear. Like Sonora, it is not a tool for getting around subscriptions or for extracting, converting or distributing protected content, and features to that end will not be accepted.
 
-O acesso ao Spotify é feito por um cliente não oficial. Ele pode parar de funcionar a qualquer momento e pode contrariar os termos do serviço. O uso é por sua conta.
+Spotify is reached through an unofficial client. It may stop working at any time and may be against the service's terms. Use it at your own risk.
 
-## Licença e créditos
+## License and credits
 
-Distribuído sob a [GNU General Public License v3.0 ou posterior](COPYING), a mesma do Sonora.
+Released under the [GNU General Public License v3.0 or later](COPYING), like Sonora.
 
-- [Sonora](https://github.com/sonorahq/sonora) e [sonora-core](https://github.com/sonorahq/sonora-core), dos colaboradores do Sonora: todo o núcleo
-- [Lucide](https://lucide.dev): a maior parte dos ícones ([licença](android/licenses/lucide.txt))
+- [Sonora](https://github.com/sonorahq/sonora) and [sonora-core](https://github.com/sonorahq/sonora-core), by the Sonora contributors: the whole core
+- [Lucide](https://lucide.dev): most of the icons ([license](android/licenses/lucide.txt))
 
-Spotify, Subsonic e Navidrome são marcas ou projetos de seus respectivos donos.
+Spotify, Subsonic and Navidrome are trademarks or projects of their respective owners.
