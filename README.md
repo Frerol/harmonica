@@ -25,9 +25,7 @@ Harmonica is an **unofficial** fork of [sonora-core](https://github.com/sonorahq
 
 ## What is missing
 
-- An interface in other languages, as it is only in Brazilian Portuguese for now
-
-This is a list of gaps, not an order of work or a promise of dates.
+Sonora does much more on the desktop: a home page, playlist editing, radio, scrobbling and listening together, among others. The [roadmap](docs/roadmap.md) lists what could come to Android and in which order. The interface is only in Brazilian Portuguese for now.
 
 ## Requirements
 
@@ -43,6 +41,7 @@ This is a list of gaps, not an order of work or a promise of dates.
 | [Building](docs/building.md) | Setting up the tools, building and installing the app |
 | [Architecture](docs/architecture.md) | How the app and the core are split and talk to each other |
 | [Privacy](docs/privacy.md) | What stays on the device, what leaves it, and permissions |
+| [Roadmap](docs/roadmap.md) | What Sonora has that Harmonica does not have yet |
 | [Following Sonora](docs/upstream.md) | Bringing in updates from sonora-core |
 | [Contributing](CONTRIBUTING.md) | Reporting problems and proposing changes |
 

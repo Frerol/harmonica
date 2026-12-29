@@ -41,6 +41,7 @@ Read `docs/architecture.md` before changing how the parts of the app talk to eac
 - **Never log or commit addresses, tokens or credentials.** The cover addresses of a Subsonic server
   carry its sign-in.
 - **Every icon-only button has a label** for screen readers.
+- **Keep the roadmap current.** A feature that is done leaves `docs/roadmap.md` in the same commit.
 - **Keep the documentation true.** A change to what the app does, needs or stores updates `README.md`
   and `docs/` in the same commit.
 
