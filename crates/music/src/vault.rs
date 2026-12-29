@@ -39,7 +39,7 @@ use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::mem::DropGuard;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock};
 use std::time::{Duration, SystemTime};
 
 use anyhow::{Context as _, Result, anyhow, bail};
@@ -103,6 +103,10 @@ pub struct Vault {
     root: PathBuf,
     /// Where downloads live.
     pinned: PathBuf,
+    /// Where else downloads live, see [`Vault::set_card`].
+    card: RwLock<Option<PathBuf>>,
+    /// Whether new downloads go to the card.
+    onto_card: AtomicBool,
     /// The most the cache may hold, in bytes.
     limit: AtomicU64,
     /// Whether tracks that only played are kept in the cache.
@@ -134,6 +138,8 @@ impl Vault {
         Self {
             root,
             pinned,
+            card: RwLock::new(None),
+            onto_card: AtomicBool::new(false),
             limit: AtomicU64::new(limit),
             caching: AtomicBool::new(true),
             keys: OnceLock::new(),
@@ -147,6 +153,31 @@ impl Vault {
     /// `$XDG_DATA_HOME/sonora/downloads`.
     pub fn standard(limit: u64) -> Self {
         Self::new(standard_root(), pinned_root(), limit)
+    }
+
+    /// Names a second folder for downloads, on storage others can read such as a phone's SD card,
+    /// and whether new ones go there. Those in either folder are found whatever is chosen. On the
+    /// card every download is sealed, on a [`Shelf::plain`] shelf too. While `folder` cannot be
+    /// reached, what it holds is not found and a download meant for it fails.
+    pub fn set_card(&self, folder: Option<PathBuf>, chosen: bool) {
+        self.onto_card
+            .store(chosen && folder.is_some(), Ordering::Relaxed);
+        *self.card.write().unwrap_or_else(PoisonError::into_inner) = folder;
+    }
+
+    fn card(&self) -> Option<PathBuf> {
+        self.card
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Where a new download goes.
+    fn target(&self) -> Place {
+        match self.onto_card.load(Ordering::Relaxed) {
+            true => Place::Card,
+            false => Place::Pinned,
+        }
     }
 
     /// Changes how much the cache may hold. A lower limit evicts the least recently played
@@ -252,17 +283,20 @@ impl Vault {
         Ok(folder)
     }
 
-    /// What the cache and the downloads take on disk, in bytes. Walks both folders.
+    /// What the cache and the downloads take on disk, in bytes. Walks every folder.
     pub fn usage(&self) -> (u64, u64) {
-        (footprint(&self.root), footprint(&self.pinned))
+        let card = self.card().map_or(0, |card| footprint(&card));
+        (footprint(&self.root), footprint(&self.pinned) + card)
     }
 
     /// Whether any sealed download is on disk, whatever key it was sealed under. Plain downloads
     /// need no key, so they do not count. It walks the downloads folder, so call it off the main
     /// thread.
     pub fn holds_downloads(&self) -> bool {
-        fs::read_dir(&self.pinned)
+        [Some(self.pinned.clone()), self.card()]
             .into_iter()
+            .flatten()
+            .filter_map(|folder| fs::read_dir(folder).ok())
             .flatten()
             .flatten()
             .any(|shelf| {
@@ -276,17 +310,24 @@ impl Vault {
 
     /// Removes every download.
     pub fn forget_downloads(&self) {
-        match fs::remove_dir_all(&self.pinned) {
-            Ok(()) => log::info!("vault: removed every download"),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            Err(error) => log::warn!("vault: cannot remove the downloads: {error}"),
+        for folder in [Some(self.pinned.clone()), self.card()]
+            .into_iter()
+            .flatten()
+        {
+            match fs::remove_dir_all(&folder) {
+                Ok(()) => log::info!("vault: removed every download"),
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(error) => log::warn!("vault: cannot remove the downloads: {error}"),
+            }
         }
     }
 
-    fn base(&self, place: Place) -> &Path {
+    /// The folder of `place`, or `None` for a card there is not.
+    fn base(&self, place: Place) -> Option<PathBuf> {
         match place {
-            Place::Cache => &self.root,
-            Place::Pinned => &self.pinned,
+            Place::Cache => Some(self.root.clone()),
+            Place::Pinned => Some(self.pinned.clone()),
+            Place::Card => self.card(),
         }
     }
 
@@ -312,6 +353,9 @@ impl Vault {
     fn sweep(&self) {
         let limit = self.limit();
         abandoned(&self.pinned);
+        if let Some(card) = self.card() {
+            abandoned(&card);
+        }
         if let Err(error) = fs::remove_dir_all(self.root.join("players"))
             && error.kind() != io::ErrorKind::NotFound
         {
@@ -327,7 +371,11 @@ impl Vault {
 enum Place {
     Cache,
     Pinned,
+    Card,
 }
+
+/// Where a download is looked for.
+const DOWNLOADS: [Place; 2] = [Place::Pinned, Place::Card];
 
 /// One provider's tracks in the vault.
 #[derive(Clone)]
@@ -381,7 +429,7 @@ impl Shelf {
             return Some(kept);
         }
         let prk = self.vault.ready().await?;
-        if let Some(kept) = self.find_in(prk, Place::Pinned, id, variant) {
+        if let Some(kept) = self.find_sealed(prk, id) {
             return Some(kept);
         }
         if !self.vault.caching.load(Ordering::Relaxed) {
@@ -423,7 +471,7 @@ impl Shelf {
         source: S,
     ) -> Recording<S> {
         let place = match self.is_wanted(id) {
-            true => Place::Pinned,
+            true => self.vault.target(),
             false if self.vault.caching.load(Ordering::Relaxed) => Place::Cache,
             false => return Recording::through(source),
         };
@@ -440,9 +488,9 @@ impl Shelf {
         facts: impl FnOnce() -> Option<Vec<u8>> + Send + 'static,
         source: S,
     ) -> Recording<S> {
-        match self.holds_sealed(id) {
-            true => self.record(Place::Pinned, id, variant, Box::new(facts), source),
-            false => self.keep(id, variant, facts, source),
+        match self.sealed_in(id) {
+            Some(place) => self.record(place, id, variant, Box::new(facts), source),
+            None => self.keep(id, variant, facts, source),
         }
     }
 
@@ -489,22 +537,29 @@ impl Shelf {
     /// Whether track `id` has been downloaded. It answers no while the vault is still unlocking,
     /// so an engine calls [`settle`](Self::settle) first.
     pub fn holds(&self, id: &str) -> bool {
-        self.plain_file(id).is_some() || self.holds_sealed(id)
+        self.plain_file(id).is_some() || self.sealed_in(id).is_some()
     }
 
-    fn holds_sealed(&self, id: &str) -> bool {
-        let Some(prk) = self.vault.keys.get() else {
-            return false;
-        };
-        self.spot(prk, Place::Pinned, id, "")
-            .is_some_and(|(_, path)| path.is_file())
+    /// Where the sealed download of track `id` is, when there is one.
+    fn sealed_in(&self, id: &str) -> Option<Place> {
+        let prk = self.vault.keys.get()?;
+        DOWNLOADS.into_iter().find(|place| {
+            self.spot(prk, *place, id, "")
+                .is_some_and(|(_, path)| path.is_file())
+        })
+    }
+
+    fn find_sealed(&self, prk: &hkdf::Prk, id: &str) -> Option<Kept> {
+        DOWNLOADS
+            .into_iter()
+            .find_map(|place| self.find_in(prk, place, id, ""))
     }
 
     /// Whether track `id` is still sealed on a shelf that keeps plain files, as a download made
     /// before the shelf did is, so [`unseal`](Self::unseal) has something to do. It answers no
-    /// while the vault is locked.
+    /// while the vault is locked, and for one on the card, which stays sealed.
     pub fn sealed_download(&self, id: &str) -> bool {
-        self.plain && self.holds_sealed(id)
+        self.plain && self.sealed_in(id) == Some(Place::Pinned)
     }
 
     /// Rewrites a sealed download of track `id` as a plain file named after `label`, and removes
@@ -552,13 +607,17 @@ impl Shelf {
         let Some(prk) = self.vault.keys.get() else {
             return;
         };
-        let Some((_, path)) = self.spot(prk, Place::Pinned, id, "") else {
-            return;
-        };
-        match fs::remove_file(path) {
-            Ok(()) => log::debug!("vault: removed a {} download", self.provider),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            Err(error) => log::warn!("vault: cannot remove a {} download: {error}", self.provider),
+        for place in DOWNLOADS {
+            let Some((_, path)) = self.spot(prk, place, id, "") else {
+                continue;
+            };
+            match fs::remove_file(path) {
+                Ok(()) => log::debug!("vault: removed a {} download", self.provider),
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(error) => {
+                    log::warn!("vault: cannot remove a {} download: {error}", self.provider);
+                }
+            }
         }
     }
 
@@ -607,7 +666,7 @@ impl Shelf {
         let facts = kept.facts.clone();
         let cached = kept.source.path.clone();
         let pending = self
-            .begin(Place::Pinned, id, "", Box::new(move || Some(facts)))?
+            .begin(self.vault.target(), id, "", Box::new(move || Some(facts)))?
             .context("the vault is locked")?;
         copy(kept, pending)?;
         fs::remove_file(cached).ok();
@@ -624,7 +683,7 @@ impl Shelf {
             return Some(kept);
         }
         let prk = self.vault.keys.get()?;
-        self.find_in(prk, Place::Pinned, id, "")
+        self.find_sealed(prk, id)
     }
 
     /// The index file of a plain download of track `id`. Its name is a plain hash of the id,
@@ -636,7 +695,7 @@ impl Shelf {
             context.update(&[0]);
         }
         let name = hex(&context.finish().as_ref()[..16]);
-        self.folder(Place::Pinned).join(INDEX).join(name)
+        self.plain_folder().join(INDEX).join(name)
     }
 
     /// The audio file of a plain download of track `id` and the facts its index carries, or
@@ -653,7 +712,7 @@ impl Shelf {
             log::warn!("vault: a {} index names no usable file", self.provider);
             return None;
         }
-        let path = self.folder(Place::Pinned).join(name);
+        let path = self.plain_folder().join(name);
         if !path.is_file() {
             fs::remove_file(&index).ok();
             return None;
@@ -703,8 +762,13 @@ impl Shelf {
     }
 
     /// The folder this shelf keeps its entries in within `place`.
-    fn folder(&self, place: Place) -> PathBuf {
-        self.vault.base(place).join(self.provider)
+    fn folder(&self, place: Place) -> Option<PathBuf> {
+        Some(self.vault.base(place)?.join(self.provider))
+    }
+
+    /// The folder of plain downloads, which are never on the card.
+    fn plain_folder(&self) -> PathBuf {
+        self.vault.pinned.join(self.provider)
     }
 
     /// The file name and path of a track in `place`. The name is a keyed hash that says nothing
@@ -727,10 +791,10 @@ impl Shelf {
         context.update(&[0]);
         match place {
             Place::Cache => context.update(variant.as_bytes()),
-            Place::Pinned => context.update(&[1]),
+            Place::Pinned | Place::Card => context.update(&[1]),
         }
         let name = hex(&context.sign().as_ref()[..16]);
-        let path = self.folder(place).join(&name);
+        let path = self.folder(place)?.join(&name);
         Some((name, path))
     }
 
@@ -762,9 +826,9 @@ impl Shelf {
         let (name, path) = self
             .spot(prk, place, id, variant)
             .context("cannot name the entry")?;
-        let base = self.vault.base(place);
-        let folder = self.folder(place);
-        create_private(base)?;
+        let base = self.vault.base(place).context("there is no card")?;
+        let folder = base.join(self.provider);
+        create_private(&base)?;
         create_private(&folder)?;
         let mut salt = [0; SALT];
         SystemRandom::new()
@@ -775,7 +839,7 @@ impl Shelf {
         file.write_all(&salt).context("cannot start the entry")?;
         let (cache, ceiling) = match place {
             Place::Cache => (Some(self.vault.clone()), self.vault.limit() / SHARE),
-            Place::Pinned => (None, u64::MAX),
+            Place::Pinned | Place::Card => (None, u64::MAX),
         };
         Ok(Some(Pending {
             cache,
@@ -796,8 +860,8 @@ impl Shelf {
     /// are settled when it is kept, once the label and the format are known.
     fn begin_plain(&self, id: &str, facts: Describe) -> Result<Pending> {
         let index = self.index_path(id);
-        let folder = self.folder(Place::Pinned);
-        create_private(self.vault.base(Place::Pinned))?;
+        let folder = self.plain_folder();
+        create_private(&self.vault.pinned)?;
         create_private(&folder)?;
         create_private(&folder.join(INDEX))?;
         let name = index
@@ -1517,5 +1581,75 @@ mod tests {
         assert_eq!(facts, b"new key");
         assert_eq!(read, b"fresh");
         assert!(!folder.path().join("cache").join("apple").exists());
+    }
+
+    #[tokio::test]
+    async fn downloads_play_from_both_places_and_are_sealed_on_the_card() {
+        let folder = tempfile::tempdir().unwrap();
+        let (inside, card) = (folder.path().join("inside"), folder.path().join("card"));
+        let vault = Arc::new(Vault::new(
+            folder.path().join("cache"),
+            inside.clone(),
+            1 << 20,
+        ));
+        vault.unlock(&[7; MASTER]);
+        let shelf = vault.shelf("subsonic").plain();
+        let read = |id: &str| {
+            let mut read = Vec::new();
+            let (_, mut reader) = shelf.open_pinned(id)?;
+            reader.read_to_end(&mut read).unwrap();
+            Some(read)
+        };
+        let download = async |id: &str, bytes| {
+            shelf.want(id, Some("Ada - Song?".into()));
+            drain(shelf.keep(id, "", || Some(Vec::new()), whole(bytes))).await;
+            shelf.unwant(id);
+        };
+        download("1", b"inside").await;
+        vault.set_card(Some(card.clone()), true);
+        download("2", b"audible").await;
+
+        assert_eq!(read("1").unwrap(), b"inside");
+        assert_eq!(read("2").unwrap(), b"audible");
+        assert!(!shelf.sealed_download("2"));
+        let files: Vec<_> = fs::read_dir(card.join("subsonic"))
+            .unwrap()
+            .map(|item| item.unwrap().path())
+            .collect();
+        assert_eq!(files.len(), 1);
+        assert!(sealed_name(
+            &files[0].file_name().unwrap().to_string_lossy()
+        ));
+        let sealed = fs::read(&files[0]).unwrap();
+        assert!(!sealed.windows(7).any(|bytes| bytes == b"audible"));
+
+        // choosing the internal storage again leaves the card's downloads playable
+        vault.set_card(Some(card.clone()), false);
+        assert!(shelf.holds("2"));
+        shelf.discard("2");
+        assert!(!shelf.holds("2"));
+        vault.forget_downloads();
+        assert!(!inside.exists() && !card.exists());
+    }
+
+    #[tokio::test]
+    async fn a_download_for_a_missing_card_goes_nowhere() {
+        let folder = tempfile::tempdir().unwrap();
+        let inside = folder.path().join("inside");
+        let vault = Arc::new(Vault::new(
+            folder.path().join("cache"),
+            inside.clone(),
+            1 << 20,
+        ));
+        vault.unlock(&[7; MASTER]);
+        // a file in the way stands for a folder that cannot be made
+        let blocked = folder.path().join("blocked");
+        fs::write(&blocked, "").unwrap();
+        vault.set_card(Some(blocked.join("downloads")), true);
+        let shelf = vault.shelf("spotify");
+        shelf.want("1", None);
+        drain(shelf.keep("1", "", || Some(Vec::new()), whole(b"song"))).await;
+        assert!(!shelf.holds("1"));
+        assert!(!inside.exists());
     }
 }

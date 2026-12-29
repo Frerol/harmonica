@@ -2090,6 +2090,14 @@ impl Sonora {
         }
     }
 
+    /// Names the app's folder on an SD card and whether new downloads go there. The songs in either
+    /// place play whatever is chosen, and those on the card are always encrypted. The app calls it
+    /// right after `start` and keeps the choice itself.
+    pub fn set_download_card(&self, folder: Option<String>, chosen: bool) {
+        let folder = folder.map(|folder| PathBuf::from(folder).join("downloads"));
+        self.downloads.vault.set_card(folder, chosen);
+    }
+
     /// What the played songs and the downloads take, counted on the disk.
     pub async fn download_usage(&self) -> Result<DownloadUsage, CoreError> {
         let vault = self.downloads.vault.clone();
