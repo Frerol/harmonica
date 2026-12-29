@@ -1,6 +1,5 @@
 package app.harmonica
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,7 +50,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -84,18 +82,19 @@ private fun AccountSwitch(core: Core, account: Account) {
     Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         for (each in accounts) {
             val chosen = each.slug == account.slug
-            val ground = if (chosen) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
+            val colors = MaterialTheme.colorScheme
+            val ground = if (chosen) colors.secondaryContainer else Color.Transparent
             Box(
                 Modifier.size(48.dp).clip(CircleShape).background(ground)
                     .selectable(chosen, role = Role.RadioButton) { core.choose(each.slug) },
                 contentAlignment = Alignment.Center,
             ) {
-                // The marks keep their own colors.
-                Image(
-                    painterResource(if (each.slug == SPOTIFY) R.drawable.ic_spotify else R.drawable.ic_subsonic),
+                Glyph(
+                    if (each.slug == SPOTIFY) R.drawable.ic_spotify else R.drawable.ic_subsonic,
                     each.service,
-                    Modifier.size(28.dp),
-                    alpha = if (chosen) 1f else 0.5f,
+                    // The submarine is wide and low, so it takes more room to look as large.
+                    Modifier.size(if (each.slug == SPOTIFY) 28.dp else 36.dp),
+                    if (chosen) colors.onSecondaryContainer else colors.onSurfaceVariant,
                 )
             }
         }
