@@ -8,7 +8,7 @@ from Sonora, is about the Rust core.
 
 ```
 android/    the app: everything the listener sees, and background playback
-docs/       usage, building, architecture, privacy and following upstream
+docs/       usage, building, architecture, privacy, roadmap and following upstream
 crates/     the Rust core, from sonora-core
 scripts/    the core's build scripts, from sonora-core
 ```
@@ -18,7 +18,8 @@ Read `docs/architecture.md` before changing how the parts of the app talk to eac
 ## Scope
 
 - **Spotify and Subsonic only.** The core carries other services, but the app does not offer them.
-- The project is at an early stage. Do not prepare releases or signed builds unless asked to.
+- The project is in alpha. Do not prepare releases or signed builds unless asked to. The steps are in
+  `docs/building.md`.
 - Nothing that gets around a subscription, or that extracts or exports protected content.
 
 ## Language
@@ -32,7 +33,7 @@ Read `docs/architecture.md` before changing how the parts of the app talk to eac
 
 - **Leave `crates/` alone.** Merges from upstream stay clean that way. When a change there cannot be
   avoided, keep it small and say why in the commit.
-- **Only `Core.kt` calls the core.** Screens and the service watch its flows. Callbacks from the core
+- **Only `Core.kt` calls the core.** Screens and services watch its flows. Callbacks from the core
   arrive on its own threads.
 - **Do not rename `NativeHost` or its package.** The core exports a JNI function under that name.
 - **Do not call `showAccount`** outside `Core.readSettings`. Going from one account straight to another

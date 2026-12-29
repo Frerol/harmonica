@@ -24,7 +24,7 @@ Before pushing, test the sign-in, the search and one song of each service on a d
 
 ## Conflicts
 
-Harmonica changes two of Sonora's files:
+Outside `android/` and `docs/`, Harmonica changes two of Sonora's files:
 
 - **`README.md`** is entirely ours. Keep our version:
 

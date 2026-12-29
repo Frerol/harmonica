@@ -4,7 +4,7 @@ Harmonica has two halves. The **core**, in Rust, knows how to talk to the servic
 
 ```
 android/  (Kotlin, Compose)
-   screens ── Navigator ── Core ── PlaybackService
+   screens ── Navigator ── Core ── PlaybackService, DownloadService
                             │
                    UniFFI bindings + JNA
                             │
@@ -22,7 +22,7 @@ The files are in `android/app/src/main/kotlin/app/harmonica`.
 
 | File | Role |
 | --- | --- |
-| `HarmonicaApp.kt` | Creates `Core` and starts the service when music begins |
+| `HarmonicaApp.kt` | Creates `Core` and starts the services when music or a download begins |
 | `Core.kt` | The only door to the core; exposes state as `StateFlow` |
 | `PlaybackService.kt` | Background playback, notification, audio focus and media buttons |
 | `Connection.kt` | Tells the core whether there is a network and whether it is metered |
@@ -45,7 +45,7 @@ The files are in `android/app/src/main/kotlin/app/harmonica`.
 
 **From the app to the core.** A tap calls `Core`, which calls the `Sonora` object. The player's functions answer at once with the expected state, so the screen reacts without delay.
 
-**From the core to the app.** The actual state follows through the `Listener` interface, on threads of the core. `Core` publishes it as `StateFlow`, and the screens and the service only watch.
+**From the core to the app.** The actual state follows through the `Listener` interface, on threads of the core. `Core` publishes it as `StateFlow`, and the screens and the services only watch.
 
 **Libraries.** The core says that a library changed, but not what changed. `Core` waits 150 ms to gather a burst of notices and then reads every list again.
 
@@ -70,7 +70,7 @@ The position is only sent to the `MediaSession` again when it is more than 1.5 s
 
 ## Decisions
 
-- **Covers go through the core.** It checks addresses and redirects, and reaches HTTP servers on the local network, which Android blocks by default for Kotlin code.
+- **Covers go through the core.** It has those of downloads at hand without a network, checks addresses and redirects, and reaches HTTP servers on the local network, which Android blocks by default for Kotlin code.
 - **The core stays untouched.** What is Harmonica's own lives outside `crates/`, so [updates](upstream.md) come in without conflicts.
 - **Only Spotify and Subsonic are offered.** The core carries other services, but the app shows only the two this project focuses on.
 - **No account is on show for the core.** Its `showAccount` stops the music when it goes from one account straight to another, and here the switch only changes what is on screen. `Core.readSettings` is the one exception: the core tells the quality choices of the account on show alone, so it names each one in turn, always passing through none, which leaves the music playing.

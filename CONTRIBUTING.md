@@ -1,6 +1,6 @@
 # Contributing
 
-The project is young and changes quickly. Before starting on something large, open an issue to agree on the direction.
+The project is young and changes quickly. The [roadmap](docs/roadmap.md) lists what is missing. Before starting on something large, open an issue to agree on the direction.
 
 ## Reporting a problem
 

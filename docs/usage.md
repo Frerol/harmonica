@@ -4,7 +4,9 @@ The interface is in Brazilian Portuguese. This guide gives each label as it appe
 
 ## Installing
 
-Harmonica needs Android 8.0 or later on an arm64 device. Download the APK from the [releases](https://github.com/Frerol/harmonica/releases) and open it on the device. Android asks you to allow installs from the app you opened it with. The app does not update itself, so look for new versions there.
+Harmonica needs Android 8.0 or later on an arm64 device. Download the APK from the [releases](https://github.com/Frerol/harmonica/releases) and open it on the device. Android asks you to allow installs from the app you opened it with. The page of each release gives the SHA-256 of its APK, to check the download against.
+
+The app does not update itself, so look for new versions there. Install a new one over the old one, which keeps your sign-ins and downloads.
 
 Harmonica is not registered with Google's [developer verification](https://developer.android.com/developer-verification). In countries where that is enforced, Brazil among them since September 2026, Android refuses to install it that way. There are two ways around it:
 
@@ -31,10 +33,10 @@ The app has been tested with Navidrome.
 
 ## Listening
 
-- The Spotify and Subsonic icons at the top of **Biblioteca** (Library) and **Busca** (Search) change the account. Changing it does not stop the music.
+- The Spotify and Subsonic icons at the top of **Biblioteca** (Library) and **Busca** (Search) change the account. They appear once you are signed in to both. Changing it does not stop the music.
 - Pull a library list down to refresh it.
 - Tap a song to play the list from there on. The **…** menu, or a long press, shows the other options.
-- Tap the player at the bottom to open the full screen. The queue stands beside it on wide screens. Elsewhere, use the button at the top right.
+- Tap the player at the bottom to open the full screen. The queue stands beside it on wide screens. Elsewhere, the button at the top right (**Fila**, Queue) shows it.
 - After ten minutes on pause, the app ends its background service and the notification goes away.
 
 ## Sound quality and mobile data
@@ -54,13 +56,13 @@ The Subsonic server has to be able to convert to the format you choose. **Arquiv
 
 ## Downloads
 
-- **Albums and playlists:** tap the download button beside the shuffle button. Songs that join a downloaded playlist later are downloaded too.
+- **Albums and playlists:** tap the download button beside the shuffle button. Songs that join a downloaded playlist later are downloaded too, the next time the app is open.
 - **Single songs:** choose **Baixar** (Download) in the **…** menu.
 - **Liked songs:** use the button at the top of **Biblioteca** → **Baixadas** (Downloaded).
 
 **Baixadas** lists what is on the device and what is on its way, for the account chosen at the top. A check mark shows which songs are in. These play without a network, also when the app is opened without one.
 
-Downloads use the Wi-Fi quality of each service and go on while the app is off screen. Android limits that to some hours a day. What is left waits and goes on the next time the app is open.
+Downloads use the Wi-Fi quality of each service and go on while the app is off screen. Android limits that to some hours a day. What is left waits and goes on the next time the app is open. From Android 13 on, no notification shows their progress, since the app does not ask for that permission. See **Baixadas** instead.
 
 Under **Ajustes** → **Downloads**:
 
@@ -95,6 +97,7 @@ Under **Som** (Sound), **Normalizar o volume** (Normalize volume) brings songs t
 
 ## Known limitations
 
+- **Little tested:** the app has been tried on one tablet with Android 17. Phones, older versions of Android and mobile data have not been tried for real.
 - **No lossless Spotify:** the best quality is Vorbis at 320 kbps. On the desktop, Sonora plays lossless through Soloist, a player by Spotify that does not exist for Android.
 - **Refused Spotify accounts:** Spotify may deny audio keys to some accounts, even Premium ones. The core can play through the official app in that case, but Harmonica does not offer it yet.
 - **One account per service:** only one Spotify account and one Subsonic server can be added.

@@ -15,7 +15,7 @@ val signing = File(
         ?: "${System.getProperty("user.home")}/.config/harmonica/signing.properties",
 )
 
-// The licences of everything in the app, which go out with it.
+// The licences of the core and the icons. Those of the Android libraries come in on their own.
 val notices = tasks.register<Sync>("notices") {
     from(core.resolve("crates.json"))
     from(rootDir.resolve("../COPYING"))

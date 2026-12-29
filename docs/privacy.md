@@ -1,6 +1,6 @@
 # Privacy
 
-Harmonica has no server of its own, no ads and no telemetry. It talks to the services you sign in to, to the image servers their covers come from and, when you open the lyrics, to lyrics services.
+Harmonica has no server of its own, no ads and no telemetry. It talks to the services you sign in to, to the image servers their covers come from and, when you open the lyrics or download a song, to lyrics services.
 
 ## What leaves the device
 
@@ -13,14 +13,14 @@ Harmonica has no server of its own, no ads and no telemetry. It talks to the ser
 | Data | Where |
 | --- | --- |
 | Sign-ins | `files/sonora/accounts` |
-| Queue and state | `files` |
+| Queue, settings and state | `files` |
 | Downloads, with their covers and lyrics | `files/offline` |
 | Library, covers, lyrics and played songs | `cache` |
 | Logs | `cache/core.log` and the ones before it |
 
 These folders are private to the app, and Android keeps other apps from reading them. Within them, however, **the Subsonic sign-in, password included, is stored without any encryption of its own**. Someone with root access, or with USB debugging authorized and a debug build installed, can read it. Prefer a password you use only for that server.
 
-Downloaded songs cannot be opened by other apps. Those of Spotify are encrypted and play only in Harmonica, and there is no way to export them. Those of a Subsonic server are kept as the server sent them, inside the app's private folder. The key of the encrypted ones lies in the same folder.
+Downloaded songs cannot be opened by other apps. Those of Spotify are encrypted and play only in Harmonica, and there is no way to export them. Those of a Subsonic server are kept as the server sent them, inside the app's private folder. Songs kept because they played are encrypted for either service. The key lies in `files/offline` too.
 
 Downloading a song also looks up its lyrics on the sources above, so that they are there without a network. That does not happen while **Letras no player** is off.
 
@@ -39,4 +39,4 @@ The app turns off Android's backup, so that sign-ins are not copied to the cloud
 | `FOREGROUND_SERVICE_DATA_SYNC` | Downloading while the app is off screen |
 | `WAKE_LOCK` | Keeping the device awake during playback and downloads |
 
-Only local network access is asked for, and only when signing in to Subsonic. You can refuse it if your server is on the internet.
+Android asks you about local network access alone, and only when signing in to Subsonic. You can refuse it if your server is on the internet.

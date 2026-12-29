@@ -45,7 +45,7 @@ export PATH=~/Android/Sdk/cmake/4.4.5/bin:$PATH
 scripts/mobile android target/mobile-android
 ```
 
-The output has to be `target/mobile-android`, which is where Gradle looks. The first build takes several minutes. This stage only needs repeating when something in `crates/` changes.
+The output has to be `target/mobile-android`, which is where Gradle looks. The first build takes several minutes. This stage only needs repeating when something in `crates/` changes, as after [an update from Sonora](upstream.md).
 
 ## 2. Build and install the app
 
@@ -78,7 +78,7 @@ keyPassword=…
 3. Install the APK and try the sign-in and a song of each service.
 4. Tag the commit as `v<version>`, push the tag and publish the APK on GitHub with its SHA-256. Mark an alpha as a pre-release.
 
-Without the file, the release build comes out unsigned. The licenses of what is in the app go into the APK, under `assets/licenses`.
+Without the file, the release build comes out unsigned. The APK carries the licenses of the core and the icons under `assets/licenses`, and those of the Android libraries under `META-INF`.
 
 ## Common errors
 
