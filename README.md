@@ -57,5 +57,6 @@ Released under the [GNU General Public License v3.0 or later](COPYING), like Son
 
 - [Sonora](https://github.com/sonorahq/sonora) and [sonora-core](https://github.com/sonorahq/sonora-core), by the Sonora contributors: the whole core
 - [Lucide](https://lucide.dev): most of the icons ([license](android/licenses/lucide.txt))
+- [Simple Icons](https://simpleicons.org) and Sonora: the marks of the services ([notes](android/licenses/services.txt))
 
 Spotify, Subsonic and Navidrome are trademarks or projects of their respective owners.

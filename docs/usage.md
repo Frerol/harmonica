@@ -20,7 +20,7 @@ The app has been tested with Navidrome.
 
 ## Listening
 
-- The switch at the top of **Biblioteca** (Library) and **Busca** (Search) changes the account. Changing it does not stop the music.
+- The Spotify and Subsonic icons at the top of **Biblioteca** (Library) and **Busca** (Search) change the account. Changing it does not stop the music.
 - Pull a library list down to refresh it.
 - Tap a song to play the list from there on. The **…** menu, or a long press, shows the other options.
 - Tap the player at the bottom to open the full screen. The queue stands beside it on wide screens. Elsewhere, use the button at the top right.

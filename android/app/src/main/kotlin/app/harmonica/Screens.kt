@@ -1,5 +1,7 @@
 package app.harmonica
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +19,8 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -24,7 +28,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -45,7 +48,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -55,9 +62,9 @@ import kotlinx.coroutines.delay
 import org.sonorahq.sonora.core.Account
 import org.sonorahq.sonora.core.Album
 import org.sonorahq.sonora.core.ArtistCard
+import org.sonorahq.sonora.core.CollectionKind
 import org.sonorahq.sonora.core.Origin
 import org.sonorahq.sonora.core.OriginKind
-import org.sonorahq.sonora.core.CollectionKind
 import org.sonorahq.sonora.core.Playlist
 import org.sonorahq.sonora.core.PlaylistRow
 import org.sonorahq.sonora.core.Track
@@ -71,16 +78,26 @@ fun ArtistCard.page() = Page(PageKind.ARTIST, provider, id, name)
 
 /** The accounts to switch between, when there is more than one. */
 @Composable
-private fun AccountChips(core: Core, account: Account) {
+private fun AccountSwitch(core: Core, account: Account) {
     val accounts by core.accounts.collectAsState()
     if (accounts.size < 2) return
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         for (each in accounts) {
-            FilterChip(
-                selected = each.slug == account.slug,
-                onClick = { core.choose(each.slug) },
-                label = { Text(each.service) },
-            )
+            val chosen = each.slug == account.slug
+            val ground = if (chosen) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
+            Box(
+                Modifier.size(48.dp).clip(CircleShape).background(ground)
+                    .selectable(chosen, role = Role.RadioButton) { core.choose(each.slug) },
+                contentAlignment = Alignment.Center,
+            ) {
+                // The marks keep their own colors.
+                Image(
+                    painterResource(if (each.slug == SPOTIFY) R.drawable.ic_spotify else R.drawable.ic_subsonic),
+                    each.service,
+                    Modifier.size(28.dp),
+                    alpha = if (chosen) 1f else 0.5f,
+                )
+            }
         }
     }
 }
@@ -98,7 +115,7 @@ fun LibraryScreen(core: Core, account: Account, playing: String?, open: (Page) -
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text("Biblioteca", style = MaterialTheme.typography.headlineMedium)
-            AccountChips(core, account)
+            AccountSwitch(core, account)
         }
         PrimaryScrollableTabRow(tab, edgePadding = 8.dp) {
             libraryTabs.forEachIndexed { index, name ->
@@ -236,7 +253,7 @@ fun SearchScreen(core: Core, account: Account, playing: String?, open: (Page) ->
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text("Busca", style = MaterialTheme.typography.headlineMedium)
-            AccountChips(core, account)
+            AccountSwitch(core, account)
         }
         OutlinedTextField(
             query, { query = it },
