@@ -8,8 +8,11 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{Result, anyhow};
-use music::features::{PlaylistFolders, SongArrival};
-use music::{Album, Arrival, ItemId, Page, Pages, Playlist, SavedArtist, Shape, Track, TrackId};
+use music::features::{Pins, PlaylistFolders, SongArrival};
+use music::{
+    Album, Arrival, ItemId, Page, Pages, PinTargetKind, Playlist, SavedArtist, Shape, Track,
+    TrackId,
+};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use tokio::sync::{oneshot, watch};
@@ -1533,6 +1536,23 @@ impl Sonora {
             state.total += outline.len() as u32;
             Ok(PlaylistList { rows, state })
         }))
+        .await
+    }
+
+    /// The ids of the playlists pinned in the service's own apps, the latest pin first, as the
+    /// provider says now. Empty on a service without pins.
+    pub async fn pinned_playlists(&self, provider: String) -> Result<Vec<String>, CoreError> {
+        let signed = self.accounts.arrived(&provider).await?;
+        self.run(async move {
+            let Some(service) = signed.features.get::<dyn Pins>() else {
+                return Ok(Vec::new());
+            };
+            let pins = service.pin_targets().await?.into_iter();
+            Ok(pins
+                .filter(|pin| pin.pinned && pin.kind == PinTargetKind::Playlist)
+                .map(|pin| pin.id.as_str().to_owned())
+                .collect())
+        })
         .await
     }
 
