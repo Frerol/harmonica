@@ -3,11 +3,15 @@ package app.harmonica
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,6 +31,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -68,6 +73,8 @@ import org.sonorahq.sonora.core.PlaylistRow
 import org.sonorahq.sonora.core.Track
 
 private val gridCells = GridCells.Adaptive(152.dp)
+/** The side of the icons that act on a whole page. */
+private val ACTION = 28.dp
 private val libraryTabs = listOf("Playlists", "Músicas", "Álbuns", "Artistas", "Baixadas")
 
 fun Album.page() = Page(PageKind.ALBUM, provider, id, name)
@@ -141,7 +148,7 @@ fun LibraryScreen(core: Core, account: Account, playing: String?, open: (Page) -
                 empty -> Hint("Nada por aqui ainda.", "Atualizar") {
                     core.openLibrary(account.slug, refresh = true)
                 }
-                tab == 0 -> PlaylistGrid(core, library.playlists, open)
+                tab == 0 -> PlaylistGrid(core, library.playlists, open, library.pinned)
                 tab == 1 -> SongList(core, account, library, playing, open)
                 tab == 2 -> LazyVerticalGrid(gridCells, contentPadding = PaddingValues(8.dp)) {
                     items(library.albums, key = { it.id }) { album ->
@@ -159,7 +166,12 @@ fun LibraryScreen(core: Core, account: Account, playing: String?, open: (Page) -
 }
 
 @Composable
-private fun PlaylistGrid(core: Core, rows: List<PlaylistRow>, open: (Page) -> Unit) =
+private fun PlaylistGrid(
+    core: Core,
+    rows: List<PlaylistRow>,
+    open: (Page) -> Unit,
+    pinned: Set<String> = emptySet(),
+) =
     LazyVerticalGrid(gridCells, contentPadding = PaddingValues(8.dp)) {
         items(rows) { row ->
             when (row) {
@@ -185,7 +197,10 @@ private fun PlaylistGrid(core: Core, rows: List<PlaylistRow>, open: (Page) -> Un
                 }
                 is PlaylistRow.Playlist -> {
                     val playlist = row.playlist
-                    Card(core, playlist.name, playlist.owner, playlist.cover) { open(playlist.page()) }
+                    Card(
+                        core, playlist.name, playlist.owner, playlist.cover,
+                        pinned = playlist.id in pinned,
+                    ) { open(playlist.page()) }
                 }
             }
         }
@@ -378,46 +393,84 @@ fun PageScreen(
     }
 }
 
+/** The cover, name and buttons of a page: one under the other on a phone, side by side on a tablet. */
 @Composable
-private fun DetailHead(core: Core, page: Page, detail: Detail) = Row(
-    Modifier.fillMaxWidth().padding(16.dp),
-    horizontalArrangement = Arrangement.spacedBy(16.dp),
-    verticalAlignment = Alignment.CenterVertically,
-) {
+private fun DetailHead(core: Core, page: Page, detail: Detail) =
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        if (maxWidth >= 560.dp) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(24.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                DetailCover(core, page, detail, Modifier.size(208.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    DetailNames(detail)
+                    DetailActions(core, page, detail)
+                }
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                DetailCover(
+                    core, page, detail,
+                    Modifier.align(Alignment.CenterHorizontally).padding(bottom = 12.dp)
+                        .fillMaxWidth(0.66f).aspectRatio(1f),
+                )
+                DetailNames(detail)
+                DetailActions(core, page, detail)
+            }
+        }
+    }
+
+@Composable
+private fun DetailCover(core: Core, page: Page, detail: Detail, modifier: Modifier) {
     val round = page.kind == PageKind.ARTIST
     Cover(
         core,
         detail.cover?.let { core.largeCover(page.provider, it) },
-        MEDIUM,
-        Modifier.size(144.dp),
-        shape = if (round) CircleShape else RoundedCornerShape(12.dp),
+        LARGE,
+        modifier,
+        shape = if (round) CircleShape else RoundedCornerShape(8.dp),
         standIn = if (round) R.drawable.ic_person else R.drawable.ic_music,
     )
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            detail.title,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.headlineSmall,
-        )
-        Text(detail.subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        val origin = detail.origin
-        if (origin != null && detail.tracks.isNotEmpty()) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button({ core.playCollection(page.provider, origin, detail.tracks, false) }) {
-                    Glyph(R.drawable.ic_play, "Tocar")
-                }
-                OutlinedButton({ core.playCollection(page.provider, origin, detail.tracks, true) }) {
-                    Glyph(R.drawable.ic_shuffle, "Tocar em ordem aleatória")
-                }
-                val kind = when (page.kind) {
-                    PageKind.ALBUM -> CollectionKind.ALBUM
-                    PageKind.PLAYLIST -> CollectionKind.PLAYLIST
-                    else -> null
-                }
-                if (kind != null) DownloadButton(core, page.provider, kind, page.id, detail.title)
+}
+
+@Composable
+private fun DetailNames(detail: Detail) {
+    Text(
+        detail.title,
+        maxLines = 3,
+        overflow = TextOverflow.Ellipsis,
+        style = MaterialTheme.typography.headlineSmall,
+    )
+    Text(detail.subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** What can be done with the whole page, with the large play button at the end of the line. */
+@Composable
+private fun DetailActions(core: Core, page: Page, detail: Detail) {
+    val origin = detail.origin
+    if (origin == null || detail.tracks.isEmpty()) return
+    val kind = when (page.kind) {
+        PageKind.ALBUM -> CollectionKind.ALBUM
+        PageKind.PLAYLIST -> CollectionKind.PLAYLIST
+        else -> null
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        // The button has room around its icon, which would set it off from the text above.
+        Box(Modifier.offset(x = (-10).dp)) {
+            if (kind != null) {
+                DownloadButton(core, page.provider, kind, page.id, detail.title, side = ACTION)
             }
         }
+        Spacer(Modifier.weight(1f))
+        GlyphButton(R.drawable.ic_shuffle, "Tocar em ordem aleatória", side = ACTION) {
+            core.playCollection(page.provider, origin, detail.tracks, true)
+        }
+        Spacer(Modifier.width(8.dp))
+        FilledIconButton(
+            { core.playCollection(page.provider, origin, detail.tracks, false) },
+            Modifier.size(56.dp),
+        ) { Glyph(R.drawable.ic_play, "Tocar", Modifier.size(ACTION)) }
     }
 }
 

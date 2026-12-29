@@ -42,6 +42,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.sonorahq.sonora.core.DownloadState
 import org.sonorahq.sonora.core.Origin
@@ -64,10 +65,11 @@ fun GlyphButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     lit: Boolean = false,
+    side: Dp = 24.dp,
     onClick: () -> Unit,
 ) = IconButton(onClick, modifier, enabled) {
     val tint = if (lit) MaterialTheme.colorScheme.primary else LocalContentColor.current
-    Glyph(icon, label, tint = tint)
+    Glyph(icon, label, Modifier.size(side), tint)
 }
 
 /** A cover, or a quiet stand-in while it loads and where there is none. */
@@ -241,6 +243,7 @@ fun Card(
     cover: String?,
     modifier: Modifier = Modifier,
     round: Boolean = false,
+    pinned: Boolean = false,
     onClick: () -> Unit,
 ) = Column(
     modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(8.dp),
@@ -259,14 +262,22 @@ fun Card(
         overflow = TextOverflow.Ellipsis,
         style = MaterialTheme.typography.titleSmall,
     )
-    if (subtitle.isNotBlank()) {
-        Text(
-            subtitle,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+    if (subtitle.isNotBlank() || pinned) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (pinned) {
+                Glyph(R.drawable.ic_pin, "Fixada", Modifier.size(14.dp), MaterialTheme.colorScheme.primary)
+            }
+            Text(
+                subtitle,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

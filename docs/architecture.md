@@ -53,7 +53,7 @@ The files are in `android/app/src/main/kotlin/app/harmonica`.
 
 **Lyrics.** `Core.lyrics` is a flow, because the core tells a first find early and may replace it with a better one. The lookup runs only while the lyrics are open. The core reports the position every half second, so `LyricsView` reckons it in between to follow single words.
 
-**Downloads.** The core queues, fetches, resumes and stores them. It says that something changed or progressed, and `Core` reads the lists again at a limited pace. `DownloadService` only runs while something can move: it stops when all is in or when the rest waits for a network.
+**Downloads.** The core queues, fetches, resumes and stores them. It says that something changed or progressed, and `Core` reads the lists again at a limited pace. `DownloadService` only runs while something can move: it stops when all is in or when the rest waits for a network. `Core` finds the SD card, keeps the choice of place and tells the core both. The core looks for a song in both places and writes to the chosen one.
 
 **Pages.** Each open page is an `Entry`, which holds what it loaded. Going back to it makes no new request. The stack lives in a `ViewModel` and survives rotation.
 
@@ -71,6 +71,6 @@ The position is only sent to the `MediaSession` again when it is more than 1.5 s
 ## Decisions
 
 - **Covers go through the core.** It has those of downloads at hand without a network, checks addresses and redirects, and reaches HTTP servers on the local network, which Android blocks by default for Kotlin code.
-- **The core stays untouched.** What is Harmonica's own lives outside `crates/`, so [updates](upstream.md) come in without conflicts.
+- **The core changes as little as possible.** What is Harmonica's own lives outside `crates/`, so [updates](upstream.md) come in with few conflicts. The exceptions are listed there.
 - **Only Spotify and Subsonic are offered.** The core carries other services, but the app shows only the two this project focuses on.
 - **No account is on show for the core.** Its `showAccount` stops the music when it goes from one account straight to another, and here the switch only changes what is on screen. `Core.readSettings` is the one exception: the core tells the quality choices of the account on show alone, so it names each one in turn, always passing through none, which leaves the music playing.

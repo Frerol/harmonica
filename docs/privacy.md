@@ -15,12 +15,14 @@ Harmonica has no server of its own, no ads and no telemetry. It talks to the ser
 | Sign-ins | `files/sonora/accounts` |
 | Queue, settings and state | `files` |
 | Downloads, with their covers and lyrics | `files/offline` |
+| Songs downloaded to an SD card | `Android/data/app.harmonica/files/downloads` on the card |
+| Pinned playlists, and the order they and others were last played in | `shared_prefs` |
 | Library, covers, lyrics and played songs | `cache` |
 | Logs | `cache/core.log` and the ones before it |
 
-These folders are private to the app, and Android keeps other apps from reading them. Within them, however, **the Subsonic sign-in, password included, is stored without any encryption of its own**. Someone with root access, or with USB debugging authorized and a debug build installed, can read it. Prefer a password you use only for that server.
+These folders, except the one on the card, are private to the app, and Android keeps other apps from reading them. Within them, however, **the Subsonic sign-in, password included, is stored without any encryption of its own**. Someone with root access, or with USB debugging authorized and a debug build installed, can read it. Prefer a password you use only for that server.
 
-Downloaded songs cannot be opened by other apps. Those of Spotify are encrypted and play only in Harmonica, and there is no way to export them. Those of a Subsonic server are kept as the server sent them, inside the app's private folder. Songs kept because they played are encrypted for either service. The key lies in `files/offline` too.
+Downloaded songs cannot be opened by other apps. Those of Spotify are encrypted and play only in Harmonica, and there is no way to export them. Those of a Subsonic server are kept as the server sent them, inside the app's private folder. On an SD card, which can be read in another device, the songs of both services are encrypted, and the key, covers and lyrics stay in the internal storage. Songs kept because they played are encrypted for either service. The key lies in `files/offline` too.
 
 Downloading a song also looks up its lyrics on the sources above, so that they are there without a network. That does not happen while **Letras no player** is off.
 

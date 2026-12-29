@@ -1,6 +1,7 @@
 package app.harmonica
 
 import android.content.Context
+import android.os.Environment
 import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -43,6 +44,7 @@ import org.sonorahq.sonora.core.Lyrics
 import org.sonorahq.sonora.core.LyricsAnswer
 import org.sonorahq.sonora.core.LyricsListener
 import org.sonorahq.sonora.core.Origin
+import org.sonorahq.sonora.core.OriginKind
 import org.sonorahq.sonora.core.Playback
 import org.sonorahq.sonora.core.PlayerNotice
 import org.sonorahq.sonora.core.Playlist
@@ -76,6 +78,15 @@ const val SUBSONIC = "subsonic"
 private const val TAG = "Harmonica"
 private const val CHOSEN = "account"
 private const val SPARING = "sparing"
+
+private const val CARD = "card"
+private const val ON_CARD = "on_card"
+private const val PINS = "pins "
+private const val PLAYED = "played "
+
+/** How many of the playlists last played are remembered for each account. */
+private const val PLAYED_KEPT = 100
+
 /** The highest bitrate a Subsonic server is asked for on a metered network, in kilobits a second. */
 private const val SPARING_KBPS = 160u
 
@@ -88,7 +99,9 @@ data class Library(
     val liked: Set<String> = emptySet(),
     val albums: List<Album> = emptyList(),
     val artists: List<ArtistCard> = emptyList(),
+    /** The pinned ones first. */
     val playlists: List<PlaylistRow> = emptyList(),
+    val pinned: Set<String> = emptySet(),
     val refreshing: Boolean = false,
 )
 
@@ -120,7 +133,10 @@ data class Saved(
     val songs: Set<String>,
 )
 
-data class Storage(val settings: DownloadSettings, val usage: DownloadUsage)
+data class Storage(val settings: DownloadSettings, val usage: DownloadUsage, val places: Places)
+
+/** Where downloads can go, with the bytes free there. [card] is null while no SD card is in. */
+data class Places(val onCard: Boolean, val internal: Long, val card: Long?)
 
 data class Search(val found: SearchResults? = null, val running: Boolean = false)
 
@@ -148,7 +164,7 @@ private fun explain(problem: Problem): String = when (problem) {
 }
 
 /** The Rust core and what the screens show of it. One lives as long as the process. */
-class Core(context: Context) {
+class Core(private val context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val prefs = context.getSharedPreferences("harmonica", Context.MODE_PRIVATE)
     private val sonora: Sonora
@@ -213,6 +229,7 @@ class Core(context: Context) {
         val caches = context.cacheDir.apply { mkdirs() }
         NativeHost.attach(context.applicationContext, files.path, caches.path)
         sonora = Sonora.start(caches.resolve("core.log").path, files.path, Ears())
+        findCard()
         covers = Covers(caches.resolve("covers")) { address ->
             // The cover of a download came along with it, so it shows without a network.
             sonora.offlineCover(address)?.let { File(it).readBytes() } ?: sonora.picture(address)
@@ -363,6 +380,7 @@ class Core(context: Context) {
         sonora.signOut(slug)
         libraryReads.remove(slug)?.cancel()
         _libraries.update { it - slug }
+        prefs.edit().remove(PINS + slug).remove(PLAYED + slug).apply()
         _results.value = Search()
         refreshAccounts()
     }
@@ -419,7 +437,52 @@ class Core(context: Context) {
             attempt("library of $slug") { sonora.openLibrary(slug, refresh) }
             amend(slug) { it.copy(refreshing = false) }
             readLibrary(slug)
+            readPins(slug)
         }
+    }
+
+    /** Asks the service for its pins. They are kept, so that they lead without a network too. */
+    private suspend fun readPins(slug: String) {
+        val pins = quietly { sonora.pinnedPlaylists(slug) } ?: return
+        if (pins == pins(slug) || _accounts.value.none { it.slug == slug }) return
+        prefs.edit().putString(PINS + slug, pins.joinToString("\n")).apply()
+        readLibrary(slug)
+    }
+
+    private fun ids(key: String) =
+        prefs.getString(key, null)?.lines()?.filter { it.isNotEmpty() }.orEmpty()
+
+    private fun pins(slug: String) = ids(PINS + slug)
+
+    /** The pins in the order they were last played here, then the others as the service has them. */
+    private fun pinsByPlay(slug: String): List<String> {
+        val pins = pins(slug)
+        val played = ids(PLAYED + slug).filter(pins.toSet()::contains)
+        return played + (pins - played.toSet())
+    }
+
+    /** Remembers that a playlist was played, which moves it ahead of the other pinned ones. */
+    private fun notePlay(slug: String, origin: Origin?) {
+        if (origin?.kind != OriginKind.PLAYLIST) return
+        val played = (listOf(origin.id) + (ids(PLAYED + slug) - origin.id)).take(PLAYED_KEPT)
+        prefs.edit().putString(PLAYED + slug, played.joinToString("\n")).apply()
+        val places = pinsByPlay(slug).withIndex().associate { (place, id) -> id to place }
+        amend(slug) { library ->
+            library.copy(playlists = library.playlists.sortedBy {
+                (it as? PlaylistRow.Playlist)?.let { row -> places[row.playlist.id] } ?: places.size
+            })
+        }
+    }
+
+    /** Puts the pinned playlists ahead of `rows`, those inside a folder too. */
+    private suspend fun pinnedFirst(slug: String, rows: List<PlaylistRow>): List<PlaylistRow> {
+        val pins = pinsByPlay(slug)
+        if (pins.isEmpty()) return rows
+        val known = quietly { sonora.savedIds(slug, false).playlists }.orEmpty().associateBy { it.id }
+        val first = pins.mapNotNull(known::get)
+        val ids = first.mapTo(HashSet()) { it.id }
+        return first.map { PlaylistRow.Playlist(it) } +
+            rows.filterNot { it is PlaylistRow.Playlist && it.playlist.id in ids }
     }
 
     /** Copies the lists of a library over. A burst of changes ends in one read. */
@@ -433,6 +496,7 @@ class Core(context: Context) {
                 val albums = quietly { sonora.libraryAlbums(slug, plain).rows }
                 val artists = quietly { sonora.libraryArtists(slug, plain).rows }
                 val playlists = quietly { sonora.libraryPlaylists(slug, plain).rows }
+                    ?.let { pinnedFirst(slug, it) }
                 amend(slug) { old ->
                     old.copy(
                         songs = songs ?: old.songs,
@@ -440,6 +504,7 @@ class Core(context: Context) {
                         albums = albums ?: old.albums,
                         artists = artists ?: old.artists,
                         playlists = playlists ?: old.playlists,
+                        pinned = pins(slug).toSet(),
                     )
                 }
             }
@@ -601,7 +666,33 @@ class Core(context: Context) {
 
     suspend fun readStorage() {
         val usage = quietly { sonora.downloadUsage() } ?: return
-        _storage.value = Storage(sonora.downloadSettings(), usage)
+        val card = findCard()
+        val places = Places(prefs.getBoolean(ON_CARD, false), context.filesDir.usableSpace, card?.usableSpace)
+        _storage.value = Storage(sonora.downloadSettings(), usage, places)
+    }
+
+    /**
+     * The app's folder on the SD card, or null while none is in. The core is told of the last one seen
+     * even then, so that a download meant for the card fails rather than going elsewhere unnoticed.
+     */
+    private fun findCard(): File? {
+        val card = context.getExternalFilesDirs(null).filterNotNull().firstOrNull {
+            Environment.isExternalStorageRemovable(it) &&
+                Environment.getExternalStorageState(it) == Environment.MEDIA_MOUNTED
+        }
+        if (card != null) prefs.edit().putString(CARD, card.path).apply()
+        sonora.setDownloadCard(card?.path ?: prefs.getString(CARD, null), prefs.getBoolean(ON_CARD, false))
+        return card
+    }
+
+    /** Sends new downloads to the SD card or to the internal storage. Those there are stay in place. */
+    fun setDownloadsOnCard(on: Boolean) {
+        prefs.edit().putBoolean(ON_CARD, on).apply()
+        _storage.update { it?.copy(places = it.places.copy(onCard = on)) }
+        scope.launch {
+            findCard()
+            readStorage()
+        }
     }
 
     fun setDownloadSettings(settings: DownloadSettings) {
@@ -614,6 +705,7 @@ class Core(context: Context) {
     fun play(tracks: List<Track>, index: Int, origin: Origin?) {
         val provider = tracks[index].provider
         _playback.value = sonora.play(provider, tracks.map { it.id }, index.toUInt(), origin)
+        notePlay(provider, origin)
     }
 
     /** Plays a whole collection, of which `known` are the songs its page shows. */
@@ -621,10 +713,12 @@ class Core(context: Context) {
         val playback = sonora.playKnown(provider, origin, shuffled, known.map { it.id })
         if (playback != null) {
             _playback.value = playback
+            notePlay(provider, origin)
             return
         }
         scope.launch {
-            attempt("play") { sonora.playCollection(provider, origin, shuffled) }
+            val started = attempt("play") { sonora.playCollection(provider, origin, shuffled) }
+            if (started) notePlay(provider, origin)
         }
     }
 

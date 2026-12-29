@@ -68,9 +68,20 @@ Sonora has these on the desktop, but the core does not hand them to phone apps. 
 | Internet radio stations kept on the server | Subsonic | M |
 | Smart shuffle, which mixes suggestions into a playlist | Spotify | M |
 | Create, rename and fill playlist folders | Spotify | M |
-| Pinned items | Spotify | S |
+| Pin and unpin items, and show pinned albums and artists first | Spotify | S |
 | Smart playlists made of rules | Subsonic | L |
 | Join and start Spotify Jams | Spotify | L |
+
+## Spotify and Subsonic together
+
+These are Harmonica's own, not taken from Sonora. Both accounts are signed in at the same time already, and the queue takes songs of either, but every screen shows one service at a time. All of it is work on the app alone, in this order:
+
+| Feature | Size |
+| --- | --- |
+| Search both services at once, with the icon of the service on each result | S |
+| One library for both, with a filter for all, Spotify or Subsonic | M |
+| Show a song, album or artist that both have only once, matched by name, artist and duration | L |
+| Playlists with songs of both, kept in Harmonica alone since neither service can hold the other's | L |
 
 ## Along the way
 

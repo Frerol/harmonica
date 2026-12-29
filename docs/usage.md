@@ -33,6 +33,7 @@ The app has been tested with Navidrome.
 
 ## Listening
 
+- Playlists pinned in Spotify's own app come first in **Playlists**, with a pin beside the owner. The one played last in Harmonica leads, and those not played here yet follow, the latest pin first. Plays in other apps do not count. Pull the list down to read new pins. Pinning itself is done in Spotify's app.
 - The Spotify and Subsonic icons at the top of **Biblioteca** (Library) and **Busca** (Search) change the account. They appear once you are signed in to both. Changing it does not stop the music.
 - Pull a library list down to refresh it.
 - Tap a song to play the list from there on. The **…** menu, or a long press, shows the other options.
@@ -56,7 +57,7 @@ The Subsonic server has to be able to convert to the format you choose. **Arquiv
 
 ## Downloads
 
-- **Albums and playlists:** tap the download button beside the shuffle button. Songs that join a downloaded playlist later are downloaded too, the next time the app is open.
+- **Albums and playlists:** tap the download button under the name, on the left. Songs that join a downloaded playlist later are downloaded too, the next time the app is open.
 - **Single songs:** choose **Baixar** (Download) in the **…** menu.
 - **Liked songs:** use the button at the top of **Biblioteca** → **Baixadas** (Downloaded).
 
@@ -68,7 +69,8 @@ Under **Ajustes** → **Downloads**:
 
 - **Baixar só no Wi-Fi** (Download on Wi-Fi only) is on at first, so downloads wait on mobile data.
 - **Guardar músicas tocadas** (Keep played songs) keeps up to 2 GB of songs that played, so they need not load again. The oldest go first.
-- **Remover tudo** (Remove all) deletes the downloads of every account.
+- **Guardar novos downloads em** (Keep new downloads in) chooses between **Armazenamento interno** (Internal storage) and **Cartão SD** (SD card). It shows on a device with a card in. A change counts for new downloads, and those already there stay where they are and go on playing. While the card is out, its songs need a network to play and downloads meant for it fail.
+- **Remover tudo** (Remove all) deletes the downloads of every account, in both places. Put the card in first, or its songs stay on it.
 
 Signing out does not delete downloads. Remove them first to free the space.
 
@@ -97,7 +99,7 @@ Under **Som** (Sound), **Normalizar o volume** (Normalize volume) brings songs t
 
 ## Known limitations
 
-- **Little tested:** the app has been tried on one tablet with Android 17. Phones, older versions of Android and mobile data have not been tried for real.
+- **Little tested:** the app has been tried on one tablet with Android 17 and one phone with Android 13. Other devices, other versions of Android and mobile data have not been tried for real.
 - **No lossless Spotify:** the best quality is Vorbis at 320 kbps. On the desktop, Sonora plays lossless through Soloist, a player by Spotify that does not exist for Android.
 - **Refused Spotify accounts:** Spotify may deny audio keys to some accounts, even Premium ones. The core can play through the official app in that case, but Harmonica does not offer it yet.
 - **One account per service:** only one Spotify account and one Subsonic server can be added.

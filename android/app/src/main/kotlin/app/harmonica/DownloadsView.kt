@@ -1,7 +1,9 @@
 package app.harmonica
 
 import android.text.format.Formatter
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,6 +14,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -29,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.sonorahq.sonora.core.CollectionKind
 import org.sonorahq.sonora.core.DownloadPause
@@ -48,7 +53,14 @@ fun ConfirmRemoval(text: String, close: () -> Unit, remove: () -> Unit) = AlertD
 
 /** Downloads a collection, and shows how far that is. A tap cancels or removes it later on. */
 @Composable
-fun DownloadButton(core: Core, provider: String, kind: CollectionKind, id: String, name: String) {
+fun DownloadButton(
+    core: Core,
+    provider: String,
+    kind: CollectionKind,
+    id: String,
+    name: String,
+    side: Dp = 24.dp,
+) {
     val saved by core.saved.collectAsState()
     val underway by core.underway.collectAsState()
     val standing = remember(saved, underway, provider, kind, id) {
@@ -58,18 +70,18 @@ fun DownloadButton(core: Core, provider: String, kind: CollectionKind, id: Strin
     if (standing == null && saved[provider]?.offered != true) return
     val remove = { core.removeCollection(provider, kind, id) }
     when (standing?.state) {
-        null -> GlyphButton(R.drawable.ic_download, "Baixar $name") {
+        null -> GlyphButton(R.drawable.ic_download, "Baixar $name", side = side) {
             core.downloadCollection(provider, kind, id)
         }
         DownloadState.WAITING, DownloadState.RUNNING -> IconButton(
             remove,
             Modifier.semantics { contentDescription = "Cancelar o download de $name" },
         ) {
-            if (standing.share > 0f) CircularProgressIndicator({ standing.share }, Modifier.size(24.dp))
-            else CircularProgressIndicator(Modifier.size(24.dp))
+            if (standing.share > 0f) CircularProgressIndicator({ standing.share }, Modifier.size(side))
+            else CircularProgressIndicator(Modifier.size(side))
         }
         DownloadState.DONE -> GlyphButton(
-            R.drawable.ic_downloaded, "Remover o download de $name", lit = true,
+            R.drawable.ic_downloaded, "Remover o download de $name", lit = true, side = side,
         ) { asking = true }
         DownloadState.FAILED -> TextButton({ core.retryDownloads(provider) }) {
             Text("Tentar baixar de novo")
@@ -189,10 +201,43 @@ fun DownloadSettingsSection(core: Core) {
         "Até ${now.settings.cacheGigabytes} GB, para não carregar de novo · ${size(now.usage.played)} em uso",
         now.settings.keepsPlayed, { core.setDownloadSettings(now.settings.copy(keepsPlayed = it)) },
     )
+    PlaceRow(core, now.places, ::size)
     SettingRow("Espaço dos downloads", size(now.usage.downloads)) {
         TextButton({ asking = true }, enabled = now.usage.downloads > 0u) { Text("Remover tudo") }
     }
     if (asking) ConfirmRemoval(
         "Remover todos os downloads, de todas as contas?", { asking = false }, core::removeAllDownloads,
     )
+}
+
+/** Where new downloads go. It only shows on a device with an SD card, or while the chosen one is out. */
+@Composable
+private fun PlaceRow(core: Core, places: Places, size: (ULong) -> String) {
+    if (places.card == null && !places.onCard) return
+    var menu by remember { mutableStateOf(false) }
+    val internal = "Armazenamento interno · ${size(places.internal.toULong())} livres"
+    val card = places.card?.let { "Cartão SD · ${size(it.toULong())} livres" }
+    Box {
+        SettingRow(
+            "Guardar novos downloads em",
+            if (places.onCard) card ?: "Cartão SD ausente. Os downloads falham até ele voltar" else internal,
+            Modifier.clickable { menu = true },
+        ) { Glyph(R.drawable.ic_chevron_down, null) }
+        DropdownMenu(menu, { menu = false }) {
+            for ((onCard, name) in listOf(false to internal, true to card)) {
+                if (name == null) continue
+                DropdownMenuItem(
+                    text = {
+                        val color = if (onCard == places.onCard) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurface
+                        Text(name, color = color)
+                    },
+                    onClick = {
+                        menu = false
+                        if (onCard != places.onCard) core.setDownloadsOnCard(onCard)
+                    },
+                )
+            }
+        }
+    }
 }

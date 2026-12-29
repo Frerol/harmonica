@@ -24,7 +24,7 @@ Before pushing, test the sign-in, the search and one song of each service on a d
 
 ## Conflicts
 
-Outside `android/` and `docs/`, Harmonica changes two of Sonora's files:
+Outside `android/` and `docs/`, Harmonica changes these of Sonora's files:
 
 - **`README.md`** is entirely ours. Keep our version:
 
@@ -34,8 +34,10 @@ Outside `android/` and `docs/`, Harmonica changes two of Sonora's files:
   ```
 
 - **`AGENTS.md`** has our guidelines first and Sonora's below them, under "The core (inherited from sonora-core)". Keep our part and take their changes to the rest.
+- **`crates/music/src/vault.rs`** and **`crates/mobile/src/downloads.rs`** can keep downloads on an SD card, which the core had no way to do. Keep `Vault::set_card`, `Place::Card` and `set_download_card` with what uses them.
+- **`crates/mobile/src/library.rs`** has `pinned_playlists`, which hands the pins of Spotify to the app.
 
-To keep it that way, leave `crates/` alone. A fix that would help Sonora too should be proposed to the original project.
+Beyond that, leave `crates/` alone. A fix that would help Sonora too should be proposed to the original project.
 
 ## What to watch for
 
