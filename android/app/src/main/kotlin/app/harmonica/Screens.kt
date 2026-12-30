@@ -464,6 +464,12 @@ private fun DetailActions(core: Core, page: Page, detail: Detail) {
             }
         }
         Spacer(Modifier.weight(1f))
+        if (page.kind == PageKind.PLAYLIST && core.mixesPlaylists(page.provider)) {
+            GlyphButton(
+                R.drawable.ic_shuffle_smart, "Tocar em ordem aleatória inteligente", side = ACTION,
+            ) { core.playCollection(page.provider, origin, detail.tracks, true, smart = true) }
+            Spacer(Modifier.width(8.dp))
+        }
         GlyphButton(R.drawable.ic_shuffle, "Tocar em ordem aleatória", side = ACTION) {
             core.playCollection(page.provider, origin, detail.tracks, true)
         }

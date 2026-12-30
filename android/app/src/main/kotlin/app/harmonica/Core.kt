@@ -727,17 +727,34 @@ class Core(private val context: Context) {
         notePlay(provider, origin)
     }
 
-    /** Plays a whole collection, of which `known` are the songs its page shows. */
-    fun playCollection(provider: String, origin: Origin, known: List<Track>, shuffled: Boolean) {
+    /** Whether the service of `provider` has songs to mix into a playlist. */
+    fun mixesPlaylists(provider: String) =
+        _accounts.value.any { it.slug == provider && it.kind == SPOTIFY }
+
+    /**
+     * Plays a whole collection, of which `known` are the songs its page shows. `smart` shuffles it with
+     * recommendations mixed in, and `shuffled` alone without them.
+     */
+    fun playCollection(
+        provider: String,
+        origin: Origin,
+        known: List<Track>,
+        shuffled: Boolean,
+        smart: Boolean = false,
+    ) {
+        // Shuffle stays the way it was left otherwise, which is not what the plain button says.
+        if (shuffled && !smart && _playback.value?.smartShuffle == true) sonora.setSmartShuffle(false)
         val playback = sonora.playKnown(provider, origin, shuffled, known.map { it.id })
         if (playback != null) {
-            _playback.value = playback
+            _playback.value = if (smart) sonora.setSmartShuffle(true) else playback
             notePlay(provider, origin)
             return
         }
         scope.launch {
             val started = attempt("play") { sonora.playCollection(provider, origin, shuffled) }
-            if (started) notePlay(provider, origin)
+            if (!started) return@launch
+            if (smart) _playback.value = sonora.setSmartShuffle(true)
+            notePlay(provider, origin)
         }
     }
 

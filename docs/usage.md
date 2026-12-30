@@ -47,7 +47,7 @@ A server behind a reverse proxy or a gateway, such as Cloudflare Access, may wan
 - Pull a library list down to refresh it.
 - Tap a song to play the list from there on. The **…** menu, or a long press, shows the other options.
 - Tap the player at the bottom to open the full screen. The queue stands beside it on wide screens. Elsewhere, the button at the top right (**Fila**, Queue) shows it.
-- The shuffle button of the full-screen player turns shuffle on and off. For a playlist of Spotify there is a step in between, **Ordem aleatória inteligente** (Smart shuffle), shown by a spark in the icon. It mixes songs Spotify suggests in with those of the playlist, and the queue marks them as **Recomendada** (Recommended). The playlist itself does not change. Starting an album, liked songs or anything of Subsonic goes back to plain shuffle.
+- The shuffle button of the full-screen player turns shuffle on and off. For a playlist of Spotify there is a step in between, **Ordem aleatória inteligente** (Smart shuffle), shown by a spark in the icon. The page of such a playlist has a button with the same icon that starts it that way. Smart shuffle mixes songs Spotify suggests in with those of the playlist, and the queue marks them as **Recomendada** (Recommended). The playlist itself does not change. Starting an album, liked songs or anything of Subsonic goes back to plain shuffle.
 - After ten minutes on pause, the app ends its background service and the notification goes away.
 
 ## Sound quality and mobile data
