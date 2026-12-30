@@ -33,7 +33,7 @@ The app has been tested with Navidrome.
 
 ### Custom headers
 
-A server behind a reverse proxy or a gateway, such as Cloudflare Access, may want headers of its own with every request. Tap **Adicionar cabeçalho** (Add header) under the password for each one, and fill in its name and its **Valor** (Value). For Cloudflare Access those are `CF-Access-Client-Id` and `CF-Access-Client-Secret`.
+A server behind a reverse proxy or a gateway, such as Cloudflare Access, may want headers of its own with every request. Tap **Adicionar cabeçalho** (Add header) under the password for each one, and fill in its name and its **Valor** (Value). For Cloudflare Access those are `CF-Access-Client-Id` and `CF-Access-Client-Secret`. A whole `Name: value` line pasted into either field is taken apart.
 
 - They go with everything the app asks of the server: the sign-in, the library, covers, songs and downloads.
 - They are never sent to another host, nor from `https://` down to `http://`. With headers set, a server that redirects its requests to another host does not work.
@@ -129,6 +129,14 @@ The app could not connect, and the password was never checked. Look at these in 
 4. **The firewall** of the machine that runs the server.
 
 If the browser opens the address and Harmonica does not, the local network permission is the most likely cause.
+
+### The server sent the app to another address
+
+With custom headers set, this usually means that Cloudflare Access did not accept them and answered with its sign-in page. Look at these in Cloudflare's dashboard:
+
+1. **The policy** of the application has to have the action **Service Auth** and include the service token. **Allow** still asks for a sign-in.
+2. **The token** has not expired, and its ID, which ends in `.access`, and its secret are not swapped.
+3. **The application** covers the address you typed, with its path.
 
 ### The music stops when the screen is off
 

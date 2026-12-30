@@ -565,6 +565,24 @@ private fun SubsonicForm(core: Core, enabled: Boolean, onSubmit: SubsonicSignIn)
     }
 }
 
+/**
+ * Takes apart a whole `Name: value` line in either field, which is how Cloudflare's dashboard copies a
+ * header. A value that only happens to have a colon stays as it is.
+ */
+private fun pasted(header: ServerHeader): ServerHeader {
+    fun split(line: String) =
+        ServerHeader(line.substringBefore(':').trim(), line.substringAfter(':').trim())
+    if (':' in header.name) {
+        val line = split(header.name)
+        return if (line.value.isEmpty()) header.copy(name = line.name) else line
+    }
+    if (':' !in header.value) return header
+    val line = split(header.value)
+    val whole = line.name.equals(header.name.trim(), ignoreCase = true) ||
+        header.name.isBlank() && line.name.startsWith("CF-Access-", ignoreCase = true)
+    return if (whole) line else header
+}
+
 /** One header a server or a proxy in front of it asks for, such as those of Cloudflare Access. */
 @Composable
 private fun HeaderFields(
@@ -581,7 +599,7 @@ private fun HeaderFields(
     val exact = KeyboardOptions(keyboardType = KeyboardType.Password)
     Column(Modifier.weight(1f)) {
         OutlinedTextField(
-            header.name, { change(header.copy(name = it)) }, Modifier.fillMaxWidth(),
+            header.name, { change(pasted(header.copy(name = it))) }, Modifier.fillMaxWidth(),
             label = { Text("Cabeçalho $number") },
             placeholder = { Text("CF-Access-Client-Id") },
             singleLine = true,
@@ -589,7 +607,7 @@ private fun HeaderFields(
             keyboardOptions = exact,
         )
         OutlinedTextField(
-            header.value, { change(header.copy(value = it)) }, Modifier.fillMaxWidth(),
+            header.value, { change(pasted(header.copy(value = it))) }, Modifier.fillMaxWidth(),
             label = { Text("Valor") },
             singleLine = true,
             isError = wrong,

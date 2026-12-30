@@ -77,6 +77,9 @@ import java.util.concurrent.ConcurrentHashMap
 
 const val SPOTIFY = "spotify"
 const val SUBSONIC = "subsonic"
+
+/** What the core says when a server with headers of its own redirects to another host. */
+private const val LEFT_SERVER = "redirect leaves the server"
 private const val TAG = "Harmonica"
 private const val CHOSEN = "account"
 private const val SPARING = "sparing"
@@ -153,7 +156,12 @@ fun explain(error: Throwable): String = when (error) {
         SignInProblem.NETWORK -> "Sem resposta do serviço durante o login."
         else -> "O login não deu certo (${error.problem.name.lowercase()})."
     }
-    else -> "Algo deu errado: ${error.message ?: error.javaClass.simpleName}"
+    else -> when {
+        LEFT_SERVER in error.message.orEmpty() ->
+            "O servidor mandou o app para outro endereço, como a página de login do Cloudflare Access. " +
+                "Confira os cabeçalhos e se a política aceita token de serviço (Service Auth)."
+        else -> "Algo deu errado: ${error.message ?: error.javaClass.simpleName}"
+    }
 }
 
 private fun explain(problem: Problem): String = when (problem) {
