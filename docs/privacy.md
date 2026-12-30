@@ -5,7 +5,7 @@ Harmonica has no server of its own, no ads and no telemetry. It talks to the ser
 ## What leaves the device
 
 - **Spotify:** the sign-in, searches, requests for music and changes you make, such as likes. What you listen to is also reported to the service, as with any ordinary player.
-- **Subsonic:** the same, only to the server you set up. With an `http://` address, the data travels unencrypted. Outside your own network, use `https://` or a VPN.
+- **Subsonic:** the same, only to the server you set up. With an `http://` address, the data travels unencrypted. That includes any custom headers. Outside your own network, use `https://` or a VPN. Custom headers go to that server alone.
 - **Lyrics:** while they are open, details of the playing song and of the next one, such as title, artist, album and duration, go to the lyrics sources that are on. By default those are your own server, Spotify, Unison, lrc.red, YouTube Music and LRCLIB. Apart from [downloads](#what-stays-on-the-device), nothing is sent while the lyrics are closed, and **Letras no player** (Lyrics in the player) in **Ajustes** (Settings) turns them off altogether.
 
 ## What stays on the device
@@ -20,7 +20,7 @@ Harmonica has no server of its own, no ads and no telemetry. It talks to the ser
 | Library, covers, lyrics and played songs | `cache` |
 | Logs | `cache/core.log` and the ones before it |
 
-These folders, except the one on the card, are private to the app, and Android keeps other apps from reading them. Within them, however, **the Subsonic sign-in, password included, is stored without any encryption of its own**. Someone with root access, or with USB debugging authorized and a debug build installed, can read it. Prefer a password you use only for that server.
+These folders, except the one on the card, are private to the app, and Android keeps other apps from reading them. Within them, however, **the Subsonic sign-in, password and custom headers included, is stored without any encryption of its own**. Someone with root access, or with USB debugging authorized and a debug build installed, can read it. Prefer a password you use only for that server.
 
 Downloaded songs cannot be opened by other apps. Those of Spotify are encrypted and play only in Harmonica, and there is no way to export them. Those of a Subsonic server are kept as the server sent them, inside the app's private folder. On an SD card, which can be read in another device, the songs of both services are encrypted, and the key, covers and lyrics stay in the internal storage. Songs kept because they played are encrypted for either service. The key lies in `files/offline` too.
 

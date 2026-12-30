@@ -83,7 +83,7 @@ fun SettingsScreen(
     core: Core,
     open: (Page) -> Unit,
     signInToSpotify: () -> Unit,
-    signInToSubsonic: (String, String, String) -> Unit,
+    signInToSubsonic: SubsonicSignIn,
 ) {
     val accounts by core.accounts.collectAsState()
     val sound by core.sound.collectAsState()

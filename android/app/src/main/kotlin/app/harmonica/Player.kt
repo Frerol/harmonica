@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.sonorahq.sonora.core.Playback
+import org.sonorahq.sonora.core.QueuedAs
 import org.sonorahq.sonora.core.Repeat
 import org.sonorahq.sonora.core.Status
 
@@ -218,8 +219,13 @@ private fun Controls(core: Core, playback: Playback) =
         verticalAlignment = Alignment.CenterVertically,
     ) {
         GlyphButton(
-            R.drawable.ic_shuffle, "Ordem aleatória",
-            lit = playback.shuffle, onClick = core::toggleShuffle,
+            if (playback.smartShuffle) R.drawable.ic_shuffle_smart else R.drawable.ic_shuffle,
+            when {
+                playback.smartShuffle -> "Ordem aleatória inteligente"
+                playback.shuffle -> "Ordem aleatória"
+                else -> "Ordem aleatória desligada"
+            },
+            lit = playback.shuffle, onClick = core::turnShuffle,
         )
         GlyphButton(R.drawable.ic_previous, "Anterior", onClick = core::previous)
         PlayButton(core, playback, big = true)
@@ -280,7 +286,8 @@ private fun QueueList(core: Core, modifier: Modifier) {
             items(upcoming, key = { it.uid }) { queued ->
                 val track = queued.track
                 LineRow(
-                    track.name, track.artists,
+                    track.name,
+                    if (queued.reason == QueuedAs.RECOMMENDED) "Recomendada · ${track.artists}" else track.artists,
                     leading = { Cover(core, track.cover, SMALL, Modifier.size(40.dp)) },
                     trailing = {
                         GlyphButton(R.drawable.ic_close, "Tirar ${track.name} da fila") {

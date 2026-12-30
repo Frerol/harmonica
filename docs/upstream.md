@@ -36,6 +36,8 @@ Outside `android/` and `docs/`, Harmonica changes these of Sonora's files:
 - **`AGENTS.md`** has our guidelines first and Sonora's below them, under "The core (inherited from sonora-core)". Keep our part and take their changes to the rest.
 - **`crates/music/src/vault.rs`** and **`crates/mobile/src/downloads.rs`** can keep downloads on an SD card, which the core had no way to do. Keep `Vault::set_card`, `Place::Card` and `set_download_card` with what uses them.
 - **`crates/mobile/src/library.rs`** has `pinned_playlists`, which hands the pins of Spotify to the app.
+- **Custom headers for Subsonic**, which the core had no way to send. Keep `crates/music/src/headers.rs` and what uses it: `SignIn::Credentials` in `crates/music/src/lib.rs` (matched in `crates/jellyfin` too), `follow` in `crates/music/src/picture.rs`, `media_with` in `crates/sound/src/ranged.rs`, `with_headers` in `crates/subsonic` and `ServerHeader` in `crates/mobile/src/session.rs`.
+- **Smart shuffle on the phone**, whose rules the core had but did not hand out. Keep `SmartShuffle` and `smart_shuffle` in `crates/mobile/src/player.rs`, `player/foresight.rs`, `keeper.rs` and `lib.rs`.
 
 Beyond that, leave `crates/` alone. A fix that would help Sonora too should be proposed to the original project.
 

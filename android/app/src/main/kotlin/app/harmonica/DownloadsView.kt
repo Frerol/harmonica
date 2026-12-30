@@ -42,16 +42,26 @@ import org.sonorahq.sonora.core.Downloaded
 import org.sonorahq.sonora.core.DownloadsLeft
 import org.sonorahq.sonora.core.Item
 
-/** Asks before something downloaded goes. */
+private const val KEEP_GOING = "Continuar baixando"
+
+/** Asks before something downloaded goes. `keep` is the button that leaves it as it is. */
 @Composable
-fun ConfirmRemoval(text: String, close: () -> Unit, remove: () -> Unit) = AlertDialog(
+fun ConfirmRemoval(
+    text: String,
+    close: () -> Unit,
+    keep: String = "Cancelar",
+    remove: () -> Unit,
+) = AlertDialog(
     onDismissRequest = close,
     text = { Text(text) },
     confirmButton = { TextButton({ close(); remove() }) { Text("Remover") } },
-    dismissButton = { TextButton(close) { Text("Cancelar") } },
+    dismissButton = { TextButton(close) { Text(keep) } },
 )
 
-/** Downloads a collection, and shows how far that is. A tap cancels or removes it later on. */
+/**
+ * Downloads a collection, and shows how far that is. A tap cancels or removes it later on, which it
+ * asks about first once there are songs to lose.
+ */
 @Composable
 fun DownloadButton(
     core: Core,
@@ -74,7 +84,7 @@ fun DownloadButton(
             core.downloadCollection(provider, kind, id)
         }
         DownloadState.WAITING, DownloadState.RUNNING -> IconButton(
-            remove,
+            { if (standing.done > 0u) asking = true else remove() },
             Modifier.semantics { contentDescription = "Cancelar o download de $name" },
         ) {
             if (standing.share > 0f) CircularProgressIndicator({ standing.share }, Modifier.size(side))
@@ -87,7 +97,14 @@ fun DownloadButton(
             Text("Tentar baixar de novo")
         }
     }
-    if (asking) ConfirmRemoval("Remover o download de $name deste aparelho?", { asking = false }, remove)
+    val done = standing?.state == DownloadState.DONE
+    if (asking) ConfirmRemoval(
+        if (done) "Remover o download de $name deste aparelho?"
+        else "Parar o download de $name e remover o que já foi baixado?",
+        { asking = false },
+        keep = if (done) "Cancelar" else KEEP_GOING,
+        remove = remove,
+    )
 }
 
 /** Everything of an account that plays without a network, and what is still on its way. */
@@ -98,6 +115,7 @@ fun DownloadsList(core: Core, slug: String, playing: String?, liked: Set<String>
     val songs = saved?.list?.songs.orEmpty()
     val active = underway?.active.orEmpty()
     val collections = saved?.list?.collections.orEmpty()
+    var asking by remember { mutableStateOf(false) }
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             LineRow(
@@ -109,7 +127,7 @@ fun DownloadsList(core: Core, slug: String, playing: String?, liked: Set<String>
                 },
             ) {}
         }
-        underway?.left?.let { left -> item { Left(left) { core.cancelDownloads(slug) } } }
+        underway?.left?.let { left -> item { Left(left) { asking = true } } }
         items(active) { DownloadRow(core, slug, it, open) }
         if (collections.isNotEmpty()) item { Heading("Álbuns e playlists") }
         items(collections) { DownloadRow(core, slug, it, open) }
@@ -132,6 +150,12 @@ fun DownloadsList(core: Core, slug: String, playing: String?, liked: Set<String>
             )
         }
     }
+    if (asking) ConfirmRemoval(
+        "Parar os downloads em andamento? O que já foi baixado dos álbuns e playlists " +
+            "ainda incompletos também será removido.",
+        { asking = false },
+        keep = KEEP_GOING,
+    ) { core.cancelDownloads(slug) }
 }
 
 @Composable
@@ -206,7 +230,8 @@ fun DownloadSettingsSection(core: Core) {
         TextButton({ asking = true }, enabled = now.usage.downloads > 0u) { Text("Remover tudo") }
     }
     if (asking) ConfirmRemoval(
-        "Remover todos os downloads, de todas as contas?", { asking = false }, core::removeAllDownloads,
+        "Remover todos os downloads, de todas as contas?", { asking = false },
+        remove = core::removeAllDownloads,
     )
 }
 

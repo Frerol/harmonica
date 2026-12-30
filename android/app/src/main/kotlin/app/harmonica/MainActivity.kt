@@ -73,8 +73,8 @@ class MainActivity : ComponentActivity() {
                     core,
                     navigator,
                     signInToSpotify = { core.signInToSpotify(::openPage, ::comeBack) },
-                    signInToSubsonic = { server, username, password ->
-                        withLocalNetwork { core.signInToSubsonic(server, username, password) }
+                    signInToSubsonic = { server, username, password, headers ->
+                        withLocalNetwork { core.signInToSubsonic(server, username, password, headers) }
                     },
                 )
             }
@@ -143,7 +143,7 @@ private fun Home(
     core: Core,
     navigator: Navigator,
     signInToSpotify: () -> Unit,
-    signInToSubsonic: (String, String, String) -> Unit,
+    signInToSubsonic: SubsonicSignIn,
 ) {
     val playback by core.playback.collectAsState()
     val account by core.account.collectAsState()

@@ -208,7 +208,26 @@ private fun TrackMenu(
     shown: Boolean,
     close: () -> Unit,
     open: (Page) -> Unit,
-) = DropdownMenu(shown, close) {
+) {
+    var asking by remember { mutableStateOf(false) }
+    DropdownMenu(shown, close) {
+        TrackMenuItems(core, track, liked, close, open) { asking = true }
+    }
+    if (asking) ConfirmRemoval("Remover o download de ${track.name} deste aparelho?", { asking = false }) {
+        core.removeTrack(track)
+    }
+}
+
+/** What can be done with a song. `askRemoval` asks before its download goes. */
+@Composable
+private fun TrackMenuItems(
+    core: Core,
+    track: Track,
+    liked: Boolean,
+    close: () -> Unit,
+    open: (Page) -> Unit,
+    askRemoval: () -> Unit,
+) {
     @Composable
     fun item(label: String, act: () -> Unit) =
         DropdownMenuItem(text = { Text(label) }, onClick = { close(); act() })
@@ -219,7 +238,7 @@ private fun TrackMenu(
         null -> if (core.saved.value[track.provider]?.offered == true) {
             item("Baixar") { core.downloadTrack(track) }
         }
-        DownloadState.DONE -> item("Remover download") { core.removeTrack(track) }
+        DownloadState.DONE -> item("Remover download", askRemoval)
         DownloadState.FAILED -> item("Tentar baixar de novo") { core.retryDownloads(track.provider) }
         else -> item("Cancelar download") { core.removeTrack(track) }
     }

@@ -55,6 +55,7 @@ import org.sonorahq.sonora.core.QueuePlace
 import org.sonorahq.sonora.core.Repeat
 import org.sonorahq.sonora.core.SearchResults
 import org.sonorahq.sonora.core.SearchSink
+import org.sonorahq.sonora.core.ServerHeader
 import org.sonorahq.sonora.core.SessionNotice
 import org.sonorahq.sonora.core.Sieve
 import org.sonorahq.sonora.core.SignInProblem
@@ -69,6 +70,7 @@ import org.sonorahq.sonora.core.StreamLevel
 import org.sonorahq.sonora.core.StreamNetwork
 import org.sonorahq.sonora.core.Together
 import org.sonorahq.sonora.core.Track
+import org.sonorahq.sonora.core.takesServerHeader
 import org.sonorahq.sonora.model.NativeHost
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -364,10 +366,19 @@ class Core(private val context: Context) {
     fun signInToSpotify(open: (String) -> Unit, done: () -> Unit) =
         signIn(SPOTIFY, SignInRequest.Default, open, done)
 
-    fun signInToSubsonic(server: String, username: String, password: String) =
+    /** Whether a server can be sent this header. */
+    fun takesHeader(header: ServerHeader) = takesServerHeader(header)
+
+    /** Signs in to a Subsonic server. `headers` go with every request to it. */
+    fun signInToSubsonic(
+        server: String,
+        username: String,
+        password: String,
+        headers: List<ServerHeader>,
+    ) =
         signIn(
             SUBSONIC,
-            SignInRequest.Credentials(server.trim(), username.trim(), password, null),
+            SignInRequest.Credentials(server.trim(), username.trim(), password, null, headers),
             open = {},
             done = {},
         )
@@ -757,8 +768,14 @@ class Core(private val context: Context) {
 
     fun seek(positionMs: Long) = sonora.seek(positionMs.toULong())
 
-    fun toggleShuffle() {
-        _playback.value = sonora.setShuffle(_playback.value?.shuffle != true)
+    /** Turns to the next way to shuffle: none, plain and, where the service has it, smart. */
+    fun turnShuffle() {
+        val now = _playback.value
+        _playback.value = when {
+            now?.shuffle != true -> sonora.setShuffle(true)
+            !now.smartShuffle && now.smartShuffleOffered -> sonora.setSmartShuffle(true)
+            else -> sonora.setShuffle(false)
+        }
     }
 
     fun turnRepeat() {

@@ -66,7 +66,6 @@ Sonora has these on the desktop, but the core does not hand them to phone apps. 
 | Feature | Services | Size |
 | --- | --- | --- |
 | Internet radio stations kept on the server | Subsonic | M |
-| Smart shuffle, which mixes suggestions into a playlist | Spotify | M |
 | Create, rename and fill playlist folders | Spotify | M |
 | Pin and unpin items, and show pinned albums and artists first | Spotify | S |
 | Smart playlists made of rules | Subsonic | L |

@@ -70,6 +70,7 @@ import org.sonorahq.sonora.core.Origin
 import org.sonorahq.sonora.core.OriginKind
 import org.sonorahq.sonora.core.Playlist
 import org.sonorahq.sonora.core.PlaylistRow
+import org.sonorahq.sonora.core.ServerHeader
 import org.sonorahq.sonora.core.Track
 
 private val gridCells = GridCells.Adaptive(152.dp)
@@ -474,11 +475,14 @@ private fun DetailActions(core: Core, page: Page, detail: Detail) {
     }
 }
 
+/** Takes the server, the username, the password and the headers the server is sent. */
+typealias SubsonicSignIn = (String, String, String, List<ServerHeader>) -> Unit
+
 @Composable
 fun AccountsSection(
     core: Core,
     signInToSpotify: () -> Unit,
-    signInToSubsonic: (String, String, String) -> Unit,
+    signInToSubsonic: SubsonicSignIn,
 ) {
     val accounts by core.accounts.collectAsState()
     val signingIn by core.signingIn.collectAsState()
@@ -513,17 +517,20 @@ fun AccountsSection(
             Button(signInToSpotify, enabled = signingIn == null) { Text("Entrar no Spotify") }
         }
         if (accounts.none { it.kind == SUBSONIC }) {
-            SubsonicForm(enabled = signingIn == null, onSubmit = signInToSubsonic)
+            SubsonicForm(core, enabled = signingIn == null, onSubmit = signInToSubsonic)
         }
     }
 }
 
 @Composable
-private fun SubsonicForm(enabled: Boolean, onSubmit: (String, String, String) -> Unit) {
+private fun SubsonicForm(core: Core, enabled: Boolean, onSubmit: SubsonicSignIn) {
     var server by rememberSaveable { mutableStateOf("") }
     var username by rememberSaveable { mutableStateOf("") }
     // Not saveable, so the password never reaches the saved state of the activity.
     var password by remember { mutableStateOf("") }
+    // Nor are the headers, which often carry a secret. A row left empty does not count.
+    var headers by remember { mutableStateOf(emptyList<ServerHeader>()) }
+    val filled = headers.filter { it.name.isNotBlank() || it.value.isNotBlank() }
     val wide = Modifier.widthIn(max = 560.dp).fillMaxWidth()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Subsonic", style = MaterialTheme.typography.titleMedium)
@@ -542,9 +549,53 @@ private fun SubsonicForm(enabled: Boolean, onSubmit: (String, String, String) ->
             visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
         )
+        headers.forEachIndexed { index, header ->
+            HeaderFields(
+                core, header, index + 1, wide,
+                change = { headers = headers.toMutableList().apply { set(index, it) } },
+                remove = { headers = headers.filterIndexed { at, _ -> at != index } },
+            )
+        }
+        TextButton({ headers = headers + ServerHeader("", "") }) { Text("Adicionar cabeçalho") }
         Button(
-            onClick = { onSubmit(server, username, password) },
-            enabled = enabled && server.isNotBlank() && username.isNotBlank(),
+            onClick = { onSubmit(server, username, password, filled) },
+            enabled = enabled && server.isNotBlank() && username.isNotBlank() &&
+                filled.all { it.value.isNotBlank() && core.takesHeader(it) },
         ) { Text("Entrar no Subsonic") }
     }
+}
+
+/** One header a server or a proxy in front of it asks for, such as those of Cloudflare Access. */
+@Composable
+private fun HeaderFields(
+    core: Core,
+    header: ServerHeader,
+    number: Int,
+    modifier: Modifier,
+    change: (ServerHeader) -> Unit,
+    remove: () -> Unit,
+) = Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+    // The value goes unjudged until there is one.
+    val wrong = header.value.isNotBlank() && !core.takesHeader(header)
+    // Keeps the keyboard from learning and correcting what is typed.
+    val exact = KeyboardOptions(keyboardType = KeyboardType.Password)
+    Column(Modifier.weight(1f)) {
+        OutlinedTextField(
+            header.name, { change(header.copy(name = it)) }, Modifier.fillMaxWidth(),
+            label = { Text("Cabeçalho $number") },
+            placeholder = { Text("CF-Access-Client-Id") },
+            singleLine = true,
+            isError = wrong,
+            keyboardOptions = exact,
+        )
+        OutlinedTextField(
+            header.value, { change(header.copy(value = it)) }, Modifier.fillMaxWidth(),
+            label = { Text("Valor") },
+            singleLine = true,
+            isError = wrong,
+            supportingText = if (wrong) ({ Text("Este cabeçalho não é válido.") }) else null,
+            keyboardOptions = exact,
+        )
+    }
+    GlyphButton(R.drawable.ic_close, "Remover o cabeçalho $number", onClick = remove)
 }

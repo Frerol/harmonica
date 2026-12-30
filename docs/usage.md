@@ -31,6 +31,15 @@ Include the protocol and the port in the address, as in `http://192.168.0.10:453
 
 The app has been tested with Navidrome.
 
+### Custom headers
+
+A server behind a reverse proxy or a gateway, such as Cloudflare Access, may want headers of its own with every request. Tap **Adicionar cabeçalho** (Add header) under the password for each one, and fill in its name and its **Valor** (Value). For Cloudflare Access those are `CF-Access-Client-Id` and `CF-Access-Client-Secret`.
+
+- They go with everything the app asks of the server: the sign-in, the library, covers, songs and downloads.
+- They are never sent to another host, nor from `https://` down to `http://`. With headers set, a server that redirects its requests to another host does not work.
+- `Host`, `Connection`, `Content-Length`, `Transfer-Encoding` and `Upgrade` cannot be set.
+- To add or change them later, sign out and in again. Downloads stay.
+
 ## Listening
 
 - Playlists pinned in Spotify's own app come first in **Playlists**, with a pin beside the owner. The one played last in Harmonica leads, and those not played here yet follow, the latest pin first. Plays in other apps do not count. Pull the list down to read new pins. Pinning itself is done in Spotify's app.
@@ -38,6 +47,7 @@ The app has been tested with Navidrome.
 - Pull a library list down to refresh it.
 - Tap a song to play the list from there on. The **…** menu, or a long press, shows the other options.
 - Tap the player at the bottom to open the full screen. The queue stands beside it on wide screens. Elsewhere, the button at the top right (**Fila**, Queue) shows it.
+- The shuffle button of the full-screen player turns shuffle on and off. For a playlist of Spotify there is a step in between, **Ordem aleatória inteligente** (Smart shuffle), shown by a spark in the icon. It mixes songs Spotify suggests in with those of the playlist, and the queue marks them as **Recomendada** (Recommended). The playlist itself does not change. Starting an album, liked songs or anything of Subsonic goes back to plain shuffle.
 - After ten minutes on pause, the app ends its background service and the notification goes away.
 
 ## Sound quality and mobile data
@@ -60,6 +70,8 @@ The Subsonic server has to be able to convert to the format you choose. **Arquiv
 - **Albums and playlists:** tap the download button under the name, on the left. Songs that join a downloaded playlist later are downloaded too, the next time the app is open.
 - **Single songs:** choose **Baixar** (Download) in the **…** menu.
 - **Liked songs:** use the button at the top of **Biblioteca** → **Baixadas** (Downloaded).
+
+The app asks before it removes a download, and before it stops an album or playlist that has songs in already, since those go too. **Cancelar** (Cancel) in **Baixadas**, which stops everything on its way, asks as well.
 
 **Baixadas** lists what is on the device and what is on its way, for the account chosen at the top. A check mark shows which songs are in. These play without a network, also when the app is opened without one.
 
