@@ -1,5 +1,10 @@
 # Harmonica
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="brand/svg/harmonica-horizontal-fundo-escuro.svg">
+  <img src="brand/svg/harmonica-horizontal-fundo-claro.svg" alt="The Harmonica logo" height="96">
+</picture>
+
 A music player for Android that brings **Spotify** and your own **Subsonic server** (Navidrome and compatible ones) together in one app, for tablets and phones.
 
 Harmonica is an **unofficial** fork of [sonora-core](https://github.com/sonorahq/sonora-core), the Rust core of [Sonora](https://github.com/sonorahq/sonora). The core handles the services, the queue and the sound. The Android interface, written in Kotlin and Jetpack Compose, is this project's own. It is not maintained or endorsed by the Sonora team, Spotify or Subsonic.

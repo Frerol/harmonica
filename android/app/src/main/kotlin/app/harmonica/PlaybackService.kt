@@ -283,7 +283,7 @@ class PlaybackService : Service() {
             false -> action(R.drawable.ic_play, R.string.play, TOGGLE)
         }
         val notification = Notification.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_note)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(track?.name ?: getString(R.string.app_name))
             .setContentText(track?.artists)
             .setLargeIcon(art)
