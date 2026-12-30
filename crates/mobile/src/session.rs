@@ -132,13 +132,34 @@ pub enum SignInRequest {
     Anonymous,
     Secret,
     /// An empty password keeps the one stored for the account, and `name` is what the listener
-    /// calls the server.
+    /// calls the server. `headers` go with every request to it, for a proxy that asks for them,
+    /// and only Subsonic takes them.
     Credentials {
         server: String,
         username: String,
         password: String,
         name: Option<String>,
+        headers: Vec<ServerHeader>,
     },
+}
+
+/// A header that goes with every request to a server.
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct ServerHeader {
+    pub name: String,
+    pub value: String,
+}
+
+impl From<ServerHeader> for music::headers::Header {
+    fn from(ServerHeader { name, value }: ServerHeader) -> Self {
+        Self { name, value }
+    }
+}
+
+/// Whether a server can be sent `header`, for the form to say so before the sign-in.
+#[uniffi::export]
+pub fn takes_server_header(header: ServerHeader) -> bool {
+    music::headers::read(&[header.into()]).is_ok()
 }
 
 /// A cookie sign-in the app runs in a web view. `url` opens first. The listener is through once
@@ -805,11 +826,13 @@ impl Accounts {
                 username,
                 password,
                 name,
+                headers,
             } => SignIn::Credentials {
                 server,
                 username,
                 password,
                 name,
+                headers: headers.into_iter().map(Into::into).collect(),
             },
         };
         let (sender, input) = unbounded_channel();

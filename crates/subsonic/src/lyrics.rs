@@ -4,6 +4,7 @@ use std::time::Duration;
 use anyhow::Result;
 use async_trait::async_trait;
 use lyrics::lrc;
+use music::headers::Header;
 use music::{
     Lyrics, LyricsHit, LyricsLane, LyricsLine, LyricsProvider, LyricsQuery, LyricsWord, Voice,
 };
@@ -16,7 +17,7 @@ use crate::{NAME, SLUG, SubsonicClient};
 /// user's own files.
 const TRUST: u32 = 100;
 
-type Identity = (String, String, String);
+type Identity = (String, String, String, Vec<Header>);
 
 /// Asks the connected Subsonic server for the lyrics of one of its tracks. Any other track, or no
 /// stored sign-in, gets no answer.
@@ -57,7 +58,8 @@ impl SubsonicLyrics {
             stored.password,
             &signature,
             stored.libraries.iter().map(|library| library.id).collect(),
-        )?;
+        )?
+        .with_headers(&stored.headers)?;
         *held = Some((identity, client.clone()));
         Ok(Some(client))
     }
@@ -119,6 +121,7 @@ fn identity(stored: &Credentials) -> Identity {
         stored.server.clone(),
         stored.username.clone(),
         stored.password.clone(),
+        stored.headers.clone(),
     )
 }
 

@@ -44,7 +44,7 @@ pub struct Loaded {
 pub fn factory(client: SubsonicClient) -> Arc<dyn PlaybackFactory> {
     engine::factory(move |config| Subsonic {
         client: client.clone(),
-        media: ranged::media("subsonic", || client.http.clone()),
+        media: ranged::media_with("subsonic", client.builder(), || client.http.clone()),
         shelf: config
             .vault
             .as_ref()

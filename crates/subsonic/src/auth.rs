@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use anyhow::{Context as _, Result};
+use music::headers::{self, Header};
 use music::{Library, credentials};
 use opensubsonic::Auth;
 use serde::{Deserialize, Serialize};
@@ -25,6 +26,9 @@ pub struct Credentials {
     /// before a library could be chosen have no field here and keep reading everything.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub libraries: Vec<Library>,
+    /// What the server, or a proxy in front of it, wants with every request.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub headers: Vec<Header>,
 }
 
 impl Credentials {
@@ -86,6 +90,7 @@ pub fn load(slug: &str) -> Option<Credentials> {
         .settled();
     credentials.server = normalize_server(&credentials.server).ok()?;
     music::picture::trust(&credentials.server);
+    headers::remember(&credentials.server, &credentials.headers);
     match credentials.username.is_empty() {
         true => None,
         false => Some(credentials),
@@ -94,6 +99,7 @@ pub fn load(slug: &str) -> Option<Credentials> {
 
 pub fn store(slug: &str, stored: &Credentials) -> Result<()> {
     music::picture::trust(&stored.server);
+    headers::remember(&stored.server, &stored.headers);
     let bytes =
         serde_json::to_vec_pretty(stored).context("cannot serialize subsonic credentials")?;
     credentials::write(&path(slug), &bytes).context("cannot store subsonic credentials")
@@ -155,6 +161,7 @@ mod tests {
                 id: 7,
                 name: Some("Classical".to_owned()),
             }],
+            headers: Vec::new(),
         };
         let bytes = serde_json::to_vec(&credentials).unwrap();
         let read: Credentials = serde_json::from_slice(&bytes).unwrap();

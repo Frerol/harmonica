@@ -201,6 +201,7 @@ impl MusicProvider for JellyfinProvider {
             username: String::new(),
             password: String::new(),
             name: None,
+            headers: Vec::new(),
         }]
     }
 
@@ -265,6 +266,7 @@ impl MusicProvider for JellyfinProvider {
             username,
             password,
             name,
+            headers: _,
         } = method
         else {
             anyhow::bail!("jellyfin signs in with a server address, username and password")

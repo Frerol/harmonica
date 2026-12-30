@@ -9,11 +9,11 @@ use std::time::Duration;
 
 use anyhow::{Context as _, Result, bail};
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
-use reqwest::header::{AUTHORIZATION, COOKIE, LOCATION};
+use reqwest::header::{AUTHORIZATION, COOKIE, HeaderMap, LOCATION};
 use reqwest::redirect::Policy;
 use reqwest::{Client, Method, Request, Response, StatusCode, Url};
 
-use crate::tls;
+use crate::{headers, tls};
 
 /// How many redirects a picture may take, the same as reqwest's default policy.
 const REDIRECTS: usize = 10;
@@ -198,6 +198,11 @@ pub(crate) async fn follow(
     mut strict: bool,
 ) -> Result<Response> {
     let mut trusted = is_trusted(&origin(request.url()));
+    let mut own_headers = match trusted {
+        true => headers::of(request.url()),
+        false => HeaderMap::new(),
+    };
+    request.headers_mut().extend(own_headers.clone());
     for _ in 0..=REDIRECTS {
         let client = match trusted {
             true => open,
@@ -235,6 +240,11 @@ pub(crate) async fn follow(
         if origin(&to) != origin(&from) {
             next.headers_mut().remove(AUTHORIZATION);
             next.headers_mut().remove(COOKIE);
+        }
+        if !headers::may_follow(&from, &to) {
+            for name in std::mem::take(&mut own_headers).keys() {
+                next.headers_mut().remove(name);
+            }
         }
         *next.url_mut() = to;
         request = next;
@@ -452,6 +462,38 @@ mod tests {
         // the other port was only reached through the server
         let address = format!("http://127.0.0.1:{port}/");
         assert!(get(&address, TIMEOUT).await.is_err());
+    }
+
+    /// The server sees its headers and the other port of its host, which a redirect names, does not.
+    #[tokio::test]
+    async fn a_picture_is_asked_for_with_the_headers_of_its_server_alone() {
+        async fn heard(answer: String) -> (u16, Arc<std::sync::Mutex<String>>) {
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let port = listener.local_addr().unwrap().port();
+            let heard = Arc::<std::sync::Mutex<String>>::default();
+            let said = heard.clone();
+            tokio::spawn(async move {
+                while let Ok((mut stream, _)) = listener.accept().await {
+                    let mut request = [0; 2048];
+                    let read = stream.read(&mut request).await.unwrap_or_default();
+                    *said.lock().unwrap() = String::from_utf8_lossy(&request[..read]).into_owned();
+                    stream.write_all(answer.as_bytes()).await.ok();
+                }
+            });
+            (port, heard)
+        }
+        let (port, elsewhere) = heard(picture()).await;
+        let (front, server) = heard(moved(&format!("http://127.0.0.1:{port}/"))).await;
+        let address = format!("http://127.0.0.1:{front}");
+        trust(&address);
+        let header = headers::Header {
+            name: "X-Gate".into(),
+            value: "open".into(),
+        };
+        headers::remember(&address, &[header]);
+        assert_eq!(get(&address, TIMEOUT).await.unwrap(), b"image");
+        assert!(server.lock().unwrap().contains("x-gate: open"));
+        assert!(!elsewhere.lock().unwrap().contains("x-gate"));
     }
 
     #[tokio::test]

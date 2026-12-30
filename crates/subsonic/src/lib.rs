@@ -17,6 +17,7 @@ use music::features::{
     PlaylistCovers, PlaylistOrder, PlaylistVisibility, Profiles, Radio, RadioStations,
     ServerShares, SmartPlaylists, Transcodes,
 };
+use music::headers::Header;
 use music::{
     Arrival, Catalog, Connection, Features, Libraries, Library, MusicApi as _, MusicProvider,
     PlaybackFactory, ProviderSession, RadioSeed, Shape, SignIn, credentials,
@@ -60,13 +61,14 @@ impl SubsonicProvider {
     /// Signs in to `server` and keeps the sign-in under `slug`. An empty password reuses the one
     /// kept for `slug`, which is how an edit changes the address or the name alone. While the
     /// server and username stay the same the kept libraries and cover signature stay too, so
-    /// covers keep their urls.
+    /// covers keep their urls. `headers` replace those kept before.
     async fn connect(
         slug: &'static str,
         server: String,
         username: String,
         password: String,
         name: Option<String>,
+        headers: Vec<Header>,
     ) -> Result<ProviderSession> {
         let server = auth::normalize_server(&server)?;
         let kept = auth::load(slug);
@@ -92,7 +94,8 @@ impl SubsonicProvider {
             password.clone(),
             &signature,
             libraries.iter().map(|library| library.id).collect(),
-        )?;
+        )?
+        .with_headers(&headers)?;
         let profile = client
             .profile()
             .await
@@ -110,6 +113,7 @@ impl SubsonicProvider {
                 signature: Some(signature),
                 library: None,
                 libraries,
+                headers,
             },
         )?;
         let api = Arc::new(client.clone());
@@ -144,7 +148,8 @@ impl SubsonicProvider {
                 .iter()
                 .map(|library| library.id)
                 .collect(),
-        )?;
+        )?
+        .with_headers(&remembered.headers)?;
         match client.profile().await {
             Ok(profile) => {
                 let covers = client.takes_playlist_covers().await;
@@ -213,7 +218,8 @@ async fn libraries(slug: &str) -> Result<Libraries> {
         remembered.password,
         &signature,
         Vec::new(),
-    )?;
+    )?
+    .with_headers(&remembered.headers)?;
     let (all, several) = tokio::join!(client.music_folders(), client.reads_several_folders());
     Ok(Libraries { all: all?, several })
 }
@@ -287,6 +293,7 @@ impl MusicProvider for SubsonicProvider {
             username: String::new(),
             password: String::new(),
             name: None,
+            headers: Vec::new(),
         }]
     }
 
@@ -340,6 +347,7 @@ impl MusicProvider for SubsonicProvider {
                 .map(|library| library.id)
                 .collect(),
         )
+        .and_then(|client| client.with_headers(&remembered.headers))
         .inspect_err(|error| log::warn!("subsonic: cannot build an offline client: {error:#}"))
         .ok()?;
         Some(playback::factory(client))
@@ -360,6 +368,7 @@ impl MusicProvider for SubsonicProvider {
             username,
             password,
             name,
+            headers,
         } = method
         else {
             anyhow::bail!("subsonic signs in with a server address, username and password")
@@ -367,7 +376,7 @@ impl MusicProvider for SubsonicProvider {
         if username.trim().is_empty() {
             anyhow::bail!("the subsonic username is empty");
         }
-        Self::connect(self.slug, server, username, password, name).await
+        Self::connect(self.slug, server, username, password, name, headers).await
     }
 
     fn sign_out(&self) {

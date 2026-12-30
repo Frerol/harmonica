@@ -18,6 +18,7 @@ use music::features::{
     ServerShares, SmartPlaylists,
 };
 use music::fitted;
+use music::headers::{self, Header};
 use music::order;
 use music::smart::SmartPlaylistUpdate;
 use music::{
@@ -176,6 +177,8 @@ pub struct SubsonicClient {
     /// The client Navidrome's own API is asked through, with the password and the token it gave.
     /// It never follows a redirect off the server.
     native: reqwest::Client,
+    /// The headers of the listener's own that every client here sends.
+    headers: reqwest::header::HeaderMap,
     /// The cover art endpoint with the fixed signature already on it. The library client signs
     /// every url afresh, which would give one cover a new url on every conversion and defeat
     /// every image cache between here and the screen.
@@ -308,6 +311,7 @@ impl SubsonicClient {
             server,
             http: unreferred(),
             native: at_home(),
+            headers: Default::default(),
             covers,
             extensions: Arc::default(),
             folders: libraries.iter().map(i64::to_string).collect(),
@@ -315,6 +319,34 @@ impl SubsonicClient {
             navidrome: Arc::default(),
             sign_in: Arc::default(),
         })
+    }
+
+    /// Sends `headers` with every request. Redirects are then followed only on the server itself,
+    /// so that no other host gets to see them.
+    pub fn with_headers(mut self, headers: &[Header]) -> Result<Self> {
+        self.headers = headers::read(headers)?;
+        if self.headers.is_empty() {
+            return Ok(self);
+        }
+        let http = self
+            .builder()
+            .build()
+            .context("cannot build the client for the server's headers")?;
+        self.client = self.client.with_http_client(http.clone());
+        self.native = http.clone();
+        self.http = http;
+        Ok(self)
+    }
+
+    /// What an http client that talks to the server starts from.
+    pub(crate) fn builder(&self) -> reqwest::ClientBuilder {
+        let builder = reqwest::Client::builder().referer(false);
+        match self.headers.is_empty() {
+            true => builder,
+            false => builder
+                .default_headers(self.headers.clone())
+                .redirect(headers::redirects()),
+        }
     }
 
     /// The library scope as the calls that take a list of `musicFolderId` values want it.
@@ -2998,6 +3030,58 @@ mod tests {
         fn asked(&self) -> Vec<String> {
             self.requests.lock().unwrap().clone()
         }
+    }
+
+    /// Every way out to the server carries the headers, and a redirect to another host ends there.
+    #[tokio::test]
+    async fn the_listeners_headers_go_to_the_server_alone() {
+        async fn heard(answer: String) -> (u16, Arc<Mutex<Vec<String>>>) {
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let port = listener.local_addr().unwrap().port();
+            let heard = Arc::<Mutex<Vec<String>>>::default();
+            let said = heard.clone();
+            tokio::spawn(async move {
+                while let Ok((mut socket, _)) = listener.accept().await {
+                    let mut request = [0; 4096];
+                    let read = socket.read(&mut request).await.unwrap_or_default();
+                    let request = String::from_utf8_lossy(&request[..read]).into_owned();
+                    said.lock().unwrap().push(request);
+                    socket.write_all(answer.as_bytes()).await.ok();
+                }
+            });
+            (port, heard)
+        }
+        crypto();
+        let (away, elsewhere) = heard(String::new()).await;
+        let (port, server) = heard(format!(
+            "HTTP/1.1 302 Found\r\nLocation: http://localhost:{away}/\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        ))
+        .await;
+        let header = Header {
+            name: "CF-Access-Client-Id".into(),
+            value: "abc".into(),
+        };
+        let client = SubsonicClient::new(
+            format!("http://127.0.0.1:{port}"),
+            "ada".into(),
+            "secret".into(),
+            &Signature::default(),
+            Vec::new(),
+        )
+        .unwrap()
+        .with_headers(&[header])
+        .unwrap();
+        let media = client.builder().build().unwrap();
+        assert!(client.client.server_info().await.is_err());
+        for http in [&client.http, &client.native, &media] {
+            assert!(http.get(&client.server).send().await.is_err());
+        }
+        let heard = server.lock().unwrap().clone();
+        assert_eq!(heard.len(), 4);
+        for request in heard {
+            assert!(request.contains("cf-access-client-id: abc"), "{request}");
+        }
+        assert!(elsewhere.lock().unwrap().is_empty());
     }
 
     async fn answer(mut socket: tokio::net::TcpStream, recording: Arc<Mutex<Vec<String>>>) {

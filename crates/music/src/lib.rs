@@ -17,6 +17,7 @@ pub mod editions;
 pub mod escape;
 pub mod features;
 pub mod fitted;
+pub mod headers;
 pub mod hls;
 mod item_id;
 pub mod link;
@@ -1226,12 +1227,14 @@ pub enum SignIn {
     Path(Vec<PathBuf>),
     /// A server of the user's own. An empty password on an account that is already stored keeps
     /// the stored one, so an edit can change the address or the name alone. `name` is what the
-    /// user calls the connection, `None` to go by the username.
+    /// user calls the connection, `None` to go by the username. `headers` go with every request,
+    /// and only Subsonic takes them.
     Credentials {
         server: String,
         username: String,
         password: String,
         name: Option<String>,
+        headers: Vec<headers::Header>,
     },
 }
 
