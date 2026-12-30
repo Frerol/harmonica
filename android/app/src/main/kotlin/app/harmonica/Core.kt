@@ -10,6 +10,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -20,8 +21,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import org.sonorahq.sonora.core.Account
 import org.sonorahq.sonora.core.AccountWatcher
@@ -33,6 +36,7 @@ import org.sonorahq.sonora.core.CoreException
 import org.sonorahq.sonora.core.DownloadList
 import org.sonorahq.sonora.core.DownloadSettings
 import org.sonorahq.sonora.core.DownloadUsage
+import org.sonorahq.sonora.core.Downloaded
 import org.sonorahq.sonora.core.DownloadsLeft
 import org.sonorahq.sonora.core.DownloadsListener
 import org.sonorahq.sonora.core.DownloadsUnderway
@@ -62,6 +66,7 @@ import org.sonorahq.sonora.core.SignInProblem
 import org.sonorahq.sonora.core.SignInPrompt
 import org.sonorahq.sonora.core.SignInPrompts
 import org.sonorahq.sonora.core.SignInRequest
+import org.sonorahq.sonora.core.SongKey
 import org.sonorahq.sonora.core.Sonora
 import org.sonorahq.sonora.core.StreamAsk
 import org.sonorahq.sonora.core.StreamChoice
@@ -81,7 +86,7 @@ const val SUBSONIC = "subsonic"
 /** What the core says when a server with headers of its own redirects to another host. */
 private const val LEFT_SERVER = "redirect leaves the server"
 private const val TAG = "Harmonica"
-private const val CHOSEN = "account"
+private const val FILTER = "filter"
 private const val SPARING = "sparing"
 
 private const val CARD = "card"
@@ -143,7 +148,18 @@ data class Storage(val settings: DownloadSettings, val usage: DownloadUsage, val
 /** Where downloads can go, with the bytes free there. [card] is null while no SD card is in. */
 data class Places(val onCard: Boolean, val internal: Long, val card: Long?)
 
-data class Search(val found: SearchResults? = null, val running: Boolean = false)
+data class Search(
+    /** What all the services asked found so far. */
+    val found: SearchResults? = null,
+    val running: Boolean = false,
+    /** What went wrong, for each service that did not answer. */
+    val problems: List<String> = emptyList(),
+    /** Grows whenever the results were dropped for something else than a new query. */
+    val round: Int = 0,
+)
+
+/** The downloads of the accounts on show, by name. Each collection comes with its account's slug. */
+data class Kept(val slugs: List<String>, val songs: List<Track>, val collections: List<Pair<String, Downloaded>>)
 
 fun explain(error: Throwable): String = when (error) {
     is CoreException.Offline -> "Sem resposta do servidor. Confira o endereço e a rede."
@@ -179,17 +195,16 @@ class Core(private val context: Context) {
     private val prefs = context.getSharedPreferences("harmonica", Context.MODE_PRIVATE)
     private val sonora: Sonora
     val covers: Covers
+
+    /** The search under way. It and its results change together, under `searchLock`. */
     private var searching: Job? = null
+    private val searchLock = Any()
 
     private val _accounts = MutableStateFlow<List<Account>>(emptyList())
     val accounts = _accounts.asStateFlow()
 
-    private val _chosen = MutableStateFlow(prefs.getString(CHOSEN, null))
-
-    /** The account the library and the search show. */
-    val account = combine(_accounts, _chosen) { accounts, chosen ->
-        accounts.firstOrNull { it.slug == chosen } ?: accounts.firstOrNull()
-    }.stateIn(scope, SharingStarted.Eagerly, null)
+    /** The slug of the one account to show, or null for all of them. */
+    private val _filter = MutableStateFlow(prefs.getString(FILTER, null))
 
     private val _playback = MutableStateFlow<Playback?>(null)
     val playback = _playback.asStateFlow()
@@ -204,6 +219,15 @@ class Core(private val context: Context) {
     private val _libraries = MutableStateFlow<Map<String, Library>>(emptyMap())
     val libraries = _libraries.asStateFlow()
     private val libraryReads = ConcurrentHashMap<String, Job>()
+    private val merger = Merger()
+
+    /** What the library and the search show. */
+    val view = combine(_accounts, _filter, _libraries) { accounts, filter, libraries ->
+        val one = accounts.firstOrNull { it.slug == filter && accounts.size > 1 }
+        val shown = if (one != null) listOf(one) else accounts
+        val library = merger.merge(shown.map { libraries[it.slug] ?: Library(refreshing = true) })
+        View(one?.slug, shown, library)
+    }.stateIn(scope, SharingStarted.Eagerly, View())
 
     private val _sound = MutableStateFlow(Sound())
     val sound = _sound.asStateFlow()
@@ -211,6 +235,20 @@ class Core(private val context: Context) {
     /** The downloads of every account by its slug. */
     private val _saved = MutableStateFlow<Map<String, Saved>>(emptyMap())
     val saved = _saved.asStateFlow()
+
+    /** Those of the accounts on show as one, while a screen looks. Null until they are sorted. */
+    val kept = combine(
+        _saved, view.map { shown -> shown.accounts.map { it.slug } }.distinctUntilChanged(),
+    ) { saved, slugs ->
+        val lists = slugs.mapNotNull { saved[it]?.list }
+        Kept(
+            slugs,
+            sorted(lists.map { it.songs }) { it.name },
+            sorted(slugs.map { slug -> saved[slug]?.list?.collections.orEmpty().map { slug to it } }) {
+                (_, downloaded) -> downloaded.item.name
+            },
+        )
+    }.stateIn(scope, SharingStarted.WhileSubscribed(5000), null)
 
     /** What every account still fetches, by its slug. */
     private val _underway = MutableStateFlow<Map<String, DownloadsUnderway>>(emptyMap())
@@ -400,15 +438,16 @@ class Core(private val context: Context) {
         libraryReads.remove(slug)?.cancel()
         _libraries.update { it - slug }
         prefs.edit().remove(PINS + slug).remove(PLAYED + slug).apply()
-        _results.value = Search()
+        stopSearch()
         refreshAccounts()
     }
 
-    fun choose(slug: String) {
-        prefs.edit().putString(CHOSEN, slug).apply()
-        _chosen.value = slug
-        searching?.cancel()
-        _results.value = Search()
+    /** Shows the account of `slug` alone, or all of them for null. */
+    fun choose(slug: String?) {
+        if (slug == _filter.value) return
+        prefs.edit().putString(FILTER, slug).apply()
+        _filter.value = slug
+        stopSearch()
     }
 
     /** Asks again for accounts that could not be reached, as when the app comes to the front. */
@@ -564,23 +603,55 @@ class Core(private val context: Context) {
 
     fun largeCover(provider: String, cover: String) = sonora.coverLarge(provider, cover)
 
-    fun search(provider: String, query: String) {
+    /** Searches every one of `accounts` at once. The results of each show as soon as they are in. */
+    fun search(accounts: List<Account>, query: String): Unit = synchronized(searchLock) {
         searching?.cancel()
         if (query.isBlank()) {
-            _results.value = Search()
+            _results.update { Search(round = it.round) }
             return
         }
-        _results.update { it.copy(running = true) }
+        _results.update { it.copy(running = true, problems = emptyList()) }
         searching = scope.launch {
-            val job = coroutineContext[Job]
-            val sink = object : SearchSink {
-                override fun results(results: SearchResults) {
-                    if (job?.isActive == true) _results.value = Search(results, running = true)
+            val job = coroutineContext.job
+            val found = arrayOfNulls<SearchResults>(accounts.size)
+            val problems = arrayOfNulls<String>(accounts.size)
+            // The services answer on threads of their own, also after a newer search took over.
+            fun tell(running: Boolean, change: () -> Unit = {}): Unit = synchronized(searchLock) {
+                if (!job.isActive) return
+                change()
+                val all = interleave(found.filterNotNull())
+                // The results of the search before stay until there are new ones.
+                _results.update {
+                    it.copy(
+                        found = if (running) all ?: it.found else all,
+                        running = running,
+                        problems = problems.filterNotNull(),
+                    )
                 }
             }
-            attempt("search") { sonora.search(provider, query, sink) }
-            _results.update { it.copy(running = false) }
+            coroutineScope {
+                accounts.forEachIndexed { at, account ->
+                    launch {
+                        val sink = object : SearchSink {
+                            override fun results(results: SearchResults) = tell(true) { found[at] = results }
+                        }
+                        try {
+                            sonora.search(account.slug, query, sink)
+                        } catch (error: CoreException) {
+                            Log.w(TAG, "search of ${account.slug} failed: ${error.javaClass.simpleName}")
+                            tell(true) { problems[at] = "${account.service}: ${explain(error)}" }
+                        }
+                    }
+                }
+            }
+            tell(false)
         }
+    }
+
+    /** Drops the search and its results. The screen asks again, even if the accounts end up the same. */
+    private fun stopSearch() = synchronized(searchLock) {
+        searching?.cancel()
+        _results.update { Search(round = it.round + 1) }
     }
 
     /**
@@ -723,8 +794,29 @@ class Core(private val context: Context) {
 
     fun play(tracks: List<Track>, index: Int, origin: Origin?) {
         val provider = tracks[index].provider
-        _playback.value = sonora.play(provider, tracks.map { it.id }, index.toUInt(), origin)
+        _playback.value = when {
+            tracks.all { it.provider == provider } ->
+                sonora.play(provider, tracks.map { it.id }, index.toUInt(), origin)
+            else -> sonora.playMixed(tracks.map(::key), index.toUInt(), false, origin)
+        }
         notePlay(provider, origin)
+    }
+
+    private fun key(track: Track) = SongKey(track.provider, track.id)
+
+    /** Plays all the songs of a list, which may be of several services. */
+    fun playAll(tracks: List<Track>, origin: Origin, shuffled: Boolean) {
+        val provider = tracks.firstOrNull()?.provider ?: return
+        if (tracks.all { it.provider == provider }) {
+            return playCollection(provider, origin, tracks, shuffled)
+        }
+        if (shuffled) shufflePlainly()
+        _playback.value = sonora.playMixed(tracks.map(::key), null, shuffled, origin)
+    }
+
+    /** Shuffle stays the way it was left otherwise, which is not what the plain button says. */
+    private fun shufflePlainly() {
+        if (_playback.value?.smartShuffle == true) sonora.setSmartShuffle(false)
     }
 
     /** Whether the service of `provider` has songs to mix into a playlist. */
@@ -742,8 +834,7 @@ class Core(private val context: Context) {
         shuffled: Boolean,
         smart: Boolean = false,
     ) {
-        // Shuffle stays the way it was left otherwise, which is not what the plain button says.
-        if (shuffled && !smart && _playback.value?.smartShuffle == true) sonora.setSmartShuffle(false)
+        if (shuffled && !smart) shufflePlainly()
         val playback = sonora.playKnown(provider, origin, shuffled, known.map { it.id })
         if (playback != null) {
             _playback.value = if (smart) sonora.setSmartShuffle(true) else playback

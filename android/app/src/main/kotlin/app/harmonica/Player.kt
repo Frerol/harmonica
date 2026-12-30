@@ -178,7 +178,7 @@ private fun NowPlaying(
             core,
             track.cover?.let { core.largeCover(track.provider, it) },
             LARGE,
-            Modifier.weight(1f, fill = false).widthIn(max = 480.dp).aspectRatio(1f),
+            Modifier.weight(1f, fill = false).padding(horizontal = 24.dp).widthIn(max = 400.dp).aspectRatio(1f),
             shape = RoundedCornerShape(16.dp),
         )
         Row(Modifier.widthIn(max = 480.dp), verticalAlignment = Alignment.CenterVertically) {

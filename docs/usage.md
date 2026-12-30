@@ -43,7 +43,10 @@ A server behind a reverse proxy or a gateway, such as Cloudflare Access, may wan
 ## Listening
 
 - Playlists pinned in Spotify's own app come first in **Playlists**, with a pin beside the owner. The one played last in Harmonica leads, and those not played here yet follow, the latest pin first. Plays in other apps do not count. Pull the list down to read new pins. Pinning itself is done in Spotify's app.
-- The Spotify and Subsonic icons at the top of **Biblioteca** (Library) and **Busca** (Search) change the account. They appear once you are signed in to both. Changing it does not stop the music.
+- Once you are signed in to both services, **Biblioteca** (Library) and **Busca** (Search) show them together. An icon on each item says where it is from. **Tudo** (All) and the two icons at the top choose between both and one of them, and the app remembers the last choice. Changing it does not stop the music.
+- With **Tudo** chosen, the library is sorted by name, with the pinned playlists first. With one service chosen, it keeps the order of that service.
+- The search takes from the results of each service in turn. If one cannot be searched, a line says so and the results of the other show all the same.
+- A list with songs of both services plays as one queue, each song from its own service. What both have shows up twice.
 - Pull a library list down to refresh it.
 - Tap a song to play the list from there on. The **…** menu, or a long press, shows the other options.
 - Tap the player at the bottom to open the full screen. The queue stands beside it on wide screens. Elsewhere, the button at the top right (**Fila**, Queue) shows it.
@@ -73,7 +76,7 @@ The Subsonic server has to be able to convert to the format you choose. **Arquiv
 
 The app asks before it removes a download, and before it stops an album or playlist that has songs in already, since those go too. **Cancelar** (Cancel) in **Baixadas**, which stops everything on its way, asks as well.
 
-**Baixadas** lists what is on the device and what is on its way, for the account chosen at the top. A check mark shows which songs are in. These play without a network, also when the app is opened without one.
+**Baixadas** lists what is on the device and what is on its way, for the services chosen at the top. A check mark shows which songs are in. These play without a network, also when the app is opened without one.
 
 Downloads use the Wi-Fi quality of each service and go on while the app is off screen. Android limits that to some hours a day. What is left waits and goes on the next time the app is open. From Android 13 on, no notification shows their progress, since the app does not ask for that permission. See **Baixadas** instead.
 

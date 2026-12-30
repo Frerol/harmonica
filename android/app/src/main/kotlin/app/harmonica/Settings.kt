@@ -93,11 +93,7 @@ fun SettingsScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(Modifier.widthIn(max = 720.dp).fillMaxWidth()) {
-            Text(
-                "Ajustes",
-                Modifier.padding(horizontal = 16.dp),
-                style = MaterialTheme.typography.headlineMedium,
-            )
+            TabTitle("Ajustes")
             Section("Contas")
             AccountsSection(core, signInToSpotify, signInToSubsonic)
             HorizontalDivider()
@@ -133,9 +129,10 @@ fun SettingsScreen(
             }
             HorizontalDivider()
             Section("Sobre")
+            Logo(Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             val links = LocalUriHandler.current
             SettingRow(
-                "Harmonica ${BuildConfig.VERSION_NAME}",
+                "Versão ${BuildConfig.VERSION_NAME}",
                 "Software livre (GPL-3.0). Toque para ver o código e relatar problemas",
                 Modifier.clickable {
                     // A device without a browser has nothing to open it with.

@@ -80,7 +80,7 @@ fun Cover(
     side: Int,
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(8.dp),
-    @DrawableRes standIn: Int = R.drawable.ic_music,
+    @DrawableRes standIn: Int = R.drawable.ic_harmonica,
 ) {
     val picture by produceState(address?.let { core.covers.ready(it, side) }, address, side) {
         value = address?.let { core.covers.load(it, side) }
@@ -99,7 +99,20 @@ fun Cover(
     }
 }
 
-/** One line of a list: a picture, a name and what goes under it. */
+val String.serviceIcon
+    @DrawableRes get() = if (this == SPOTIFY) R.drawable.ic_spotify else R.drawable.ic_subsonic
+
+/** Says whose something is where things of several services stand side by side. */
+@Composable
+fun ServiceMark(slug: String, alpha: Float = 1f) = Glyph(
+    slug.serviceIcon,
+    if (slug == SPOTIFY) "Do Spotify" else "Do Subsonic",
+    // The submarine is wide and low, so it takes more room to look as large.
+    Modifier.size(if (slug == SPOTIFY) 14.dp else 18.dp),
+    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
+)
+
+/** One line of a list: a picture, a name and what goes under it. `mark` is the service to name there. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun LineRow(
@@ -108,6 +121,7 @@ fun LineRow(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     lit: Boolean = false,
+    mark: String? = null,
     leading: @Composable () -> Unit = {},
     trailing: @Composable () -> Unit = {},
     onLongClick: (() -> Unit)? = null,
@@ -132,21 +146,27 @@ fun LineRow(
                 color = (if (lit) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                     .copy(alpha = faint),
             )
-            if (subtitle.isNotBlank()) {
-                Text(
-                    subtitle,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = faint),
-                )
+            if (subtitle.isNotBlank() || mark != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (mark != null) ServiceMark(mark, faint)
+                    Text(
+                        subtitle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = faint),
+                    )
+                }
             }
         }
         trailing()
     }
 }
 
-/** A song of `tracks`. A tap plays the list from there on. */
+/** A song of `tracks`. A tap plays the list from there on. `marked` names its service. */
 @Composable
 fun TrackRow(
     core: Core,
@@ -157,15 +177,18 @@ fun TrackRow(
     liked: Set<String>,
     open: (Page) -> Unit,
     numbered: Boolean = false,
+    marked: Boolean = false,
 ) {
     val track = tracks[index]
-    var menu by remember { mutableStateOf(false) }
+    // A list that changes puts another song in this place, which must not take over an open menu.
+    var menu by remember(track.provider, track.id) { mutableStateOf(false) }
     LineRow(
         title = track.name,
         subtitle = if (numbered) track.artists else listOf(track.artists, track.album)
             .filter { it.isNotBlank() }.joinToString(" · "),
         enabled = track.playable,
         lit = playing == track.id,
+        mark = track.provider.takeIf { marked },
         leading = {
             if (numbered) {
                 Text(
@@ -209,7 +232,7 @@ private fun TrackMenu(
     close: () -> Unit,
     open: (Page) -> Unit,
 ) {
-    var asking by remember { mutableStateOf(false) }
+    var asking by remember(track.provider, track.id) { mutableStateOf(false) }
     DropdownMenu(shown, close) {
         TrackMenuItems(core, track, liked, close, open) { asking = true }
     }
@@ -253,7 +276,7 @@ private fun TrackMenuItems(
     }
 }
 
-/** A card of a grid. */
+/** A card of a grid. `mark` is the service to name on it. */
 @Composable
 fun Card(
     core: Core,
@@ -263,6 +286,8 @@ fun Card(
     modifier: Modifier = Modifier,
     round: Boolean = false,
     pinned: Boolean = false,
+    mark: String? = null,
+    @DrawableRes standIn: Int = if (round) R.drawable.ic_person else R.drawable.ic_harmonica,
     onClick: () -> Unit,
 ) = Column(
     modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(8.dp),
@@ -272,7 +297,7 @@ fun Card(
         core, cover, MEDIUM,
         Modifier.fillMaxWidth().aspectRatio(1f),
         shape = if (round) CircleShape else RoundedCornerShape(12.dp),
-        standIn = if (round) R.drawable.ic_person else R.drawable.ic_music,
+        standIn = standIn,
     )
     Text(
         title,
@@ -281,7 +306,7 @@ fun Card(
         overflow = TextOverflow.Ellipsis,
         style = MaterialTheme.typography.titleSmall,
     )
-    if (subtitle.isNotBlank() || pinned) {
+    if (subtitle.isNotBlank() || pinned || mark != null) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -289,6 +314,7 @@ fun Card(
             if (pinned) {
                 Glyph(R.drawable.ic_pin, "Fixada", Modifier.size(14.dp), MaterialTheme.colorScheme.primary)
             }
+            if (mark != null) ServiceMark(mark)
             Text(
                 subtitle,
                 maxLines = 1,
@@ -298,6 +324,24 @@ fun Card(
             )
         }
     }
+}
+
+/** The name of a tab with the mark of Harmonica, and what goes at the other end of the line. */
+@Composable
+fun TabTitle(name: String, end: @Composable () -> Unit = {}) = Row(
+    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+) {
+    Glyph(R.drawable.ic_harmonica, null, Modifier.size(28.dp), MaterialTheme.colorScheme.primary)
+    Text(
+        name,
+        Modifier.weight(1f),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        style = MaterialTheme.typography.titleLarge,
+    )
+    end()
 }
 
 /** What stands in the middle of a page that has nothing to show. */

@@ -92,6 +92,7 @@ class DownloadService : Service() {
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_download)
+            .setColor(getColor(R.color.ic_launcher_background))
             .setContentTitle(getString(R.string.downloading))
             .setContentText(left?.let { songs(it.songs.toInt()) })
             .setProgress(100, ((left?.share ?: 0f) * 100).toInt(), left == null)

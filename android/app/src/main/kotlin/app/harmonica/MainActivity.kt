@@ -16,7 +16,7 @@ import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -27,7 +27,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Button
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
@@ -36,18 +36,14 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 
@@ -111,19 +107,6 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@Composable
-private fun Theme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
-    val context = LocalContext.current
-    val colors = when {
-        Build.VERSION.SDK_INT >= 31 && dark -> dynamicDarkColorScheme(context)
-        Build.VERSION.SDK_INT >= 31 -> dynamicLightColorScheme(context)
-        dark -> darkColorScheme()
-        else -> lightColorScheme()
-    }
-    MaterialTheme(colors, content = content)
-}
-
 private val Tab.label
     get() = when (this) {
         Tab.LIBRARY -> "Biblioteca"
@@ -146,7 +129,7 @@ private fun Home(
     signInToSubsonic: SubsonicSignIn,
 ) {
     val playback by core.playback.collectAsState()
-    val account by core.account.collectAsState()
+    val view by core.view.collectAsState()
     val snackbar = remember { SnackbarHostState() }
     val pages = rememberSaveableStateHolder()
     LaunchedEffect(core) { core.messages.collect { snackbar.showSnackbar(it) } }
@@ -195,8 +178,7 @@ private fun Home(
                 }
                 Box(Modifier.weight(1f)) {
                     val entry = navigator.stack.lastOrNull()
-                    val chosen = account
-                    pages.SaveableStateProvider(entry?.key ?: "${navigator.tab} ${chosen?.slug}") {
+                    pages.SaveableStateProvider(entry?.key ?: navigator.tab.name) {
                         when {
                             entry?.page?.kind == PageKind.EQUALIZER ->
                                 EqualizerScreen(core, back = navigator::back)
@@ -207,11 +189,17 @@ private fun Home(
                             )
                             navigator.tab == Tab.SETTINGS ->
                                 SettingsScreen(core, open, signInToSpotify, signInToSubsonic)
-                            chosen == null -> Hint("Entre em uma conta para começar.", "Ajustes") {
-                                navigator.go(Tab.SETTINGS)
+                            view.accounts.isEmpty() -> Column(
+                                Modifier.fillMaxSize().padding(32.dp),
+                                verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Logo()
+                                Text("Entre em uma conta para começar.")
+                                Button({ navigator.go(Tab.SETTINGS) }) { Text("Entrar") }
                             }
-                            navigator.tab == Tab.SEARCH -> SearchScreen(core, chosen, playing, open)
-                            else -> LibraryScreen(core, chosen, playing, open)
+                            navigator.tab == Tab.SEARCH -> SearchScreen(core, view, playing, open)
+                            else -> LibraryScreen(core, view, playing, open)
                         }
                     }
                 }

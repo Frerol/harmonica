@@ -73,12 +73,10 @@ Sonora has these on the desktop, but the core does not hand them to phone apps. 
 
 ## Spotify and Subsonic together
 
-These are Harmonica's own, not taken from Sonora. Both accounts are signed in at the same time already, and the queue takes songs of either, but every screen shows one service at a time. All of it is work on the app alone, in this order:
+These are Harmonica's own, not taken from Sonora. The library, the search and the queue hold both services already. What is left is work on the app alone, in this order:
 
 | Feature | Size |
 | --- | --- |
-| Search both services at once, with the icon of the service on each result | S |
-| One library for both, with a filter for all, Spotify or Subsonic | M |
 | Show a song, album or artist that both have only once, matched by name, artist and duration | L |
 | Playlists with songs of both, kept in Harmonica alone since neither service can hold the other's | L |
 

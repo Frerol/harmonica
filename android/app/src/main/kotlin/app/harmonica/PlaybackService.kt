@@ -284,6 +284,7 @@ class PlaybackService : Service() {
         }
         val notification = Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
+            .setColor(getColor(R.color.ic_launcher_background))
             .setContentTitle(track?.name ?: getString(R.string.app_name))
             .setContentText(track?.artists)
             .setLargeIcon(art)

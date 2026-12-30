@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import org.sonorahq.sonora.core.Account
 import org.sonorahq.sonora.core.CollectionKind
 import org.sonorahq.sonora.core.DownloadPause
 import org.sonorahq.sonora.core.DownloadState
@@ -76,7 +77,8 @@ fun DownloadButton(
     val standing = remember(saved, underway, provider, kind, id) {
         core.collectionDownload(provider, kind, id)
     }
-    var asking by remember { mutableStateOf(false) }
+    // A list that changes puts another collection in this place, which an open question is not about.
+    var asking by remember(provider, kind, id) { mutableStateOf(false) }
     if (standing == null && saved[provider]?.offered != true) return
     val remove = { core.removeCollection(provider, kind, id) }
     when (standing?.state) {
@@ -107,30 +109,35 @@ fun DownloadButton(
     )
 }
 
-/** Everything of an account that plays without a network, and what is still on its way. */
+/** Everything of the accounts on show that plays without a network, and what is still on its way. */
 @Composable
-fun DownloadsList(core: Core, slug: String, playing: String?, liked: Set<String>, open: (Page) -> Unit) {
-    val saved = core.saved.collectAsState().value[slug]
-    val underway = core.underway.collectAsState().value[slug]
-    val songs = saved?.list?.songs.orEmpty()
-    val active = underway?.active.orEmpty()
-    val collections = saved?.list?.collections.orEmpty()
-    var asking by remember { mutableStateOf(false) }
+fun DownloadsList(core: Core, view: View, playing: String?, open: (Page) -> Unit) {
+    val underway by core.underway.collectAsState()
+    val slugs = view.accounts.map { it.slug }
+    // Another choice of accounts takes a moment to be sorted.
+    val kept = core.kept.collectAsState().value?.takeIf { it.slugs == slugs }
+    val songs = kept?.songs.orEmpty()
+    val collections = kept?.collections.orEmpty()
+    val active = slugs.flatMap { slug -> underway[slug]?.active.orEmpty().map { slug to it } }
+    val left = view.accounts.mapNotNull { account -> underway[account.slug]?.left?.let { account to it } }
+    var stopping by remember { mutableStateOf<Account?>(null) }
     LazyColumn(Modifier.fillMaxSize()) {
-        item {
+        items(view.accounts) { account ->
+            val name = if (view.mixed) "Músicas curtidas do ${account.service}" else "Músicas curtidas"
             LineRow(
-                "Músicas curtidas", "Baixa também as que você curtir depois",
-                enabled = true,
+                name, "Baixa também as que você curtir depois",
                 leading = { Glyph(R.drawable.ic_heart, null, Modifier.size(24.dp)) },
                 trailing = {
-                    DownloadButton(core, slug, CollectionKind.FAVORITES, "", "Músicas curtidas")
+                    DownloadButton(core, account.slug, CollectionKind.FAVORITES, "", name)
                 },
             ) {}
         }
-        underway?.left?.let { left -> item { Left(left) { asking = true } } }
-        items(active) { DownloadRow(core, slug, it, open) }
+        items(left) { (account, left) ->
+            Left(left, account.service.takeIf { view.mixed }) { stopping = account }
+        }
+        items(active) { (slug, it) -> DownloadRow(core, slug, it, view.mark(slug), open) }
         if (collections.isNotEmpty()) item { Heading("Álbuns e playlists") }
-        items(collections) { DownloadRow(core, slug, it, open) }
+        items(collections) { (slug, it) -> DownloadRow(core, slug, it, view.mark(slug), open) }
         if (songs.isNotEmpty()) {
             item { Heading("Músicas") }
             item {
@@ -139,9 +146,11 @@ fun DownloadsList(core: Core, slug: String, playing: String?, liked: Set<String>
                 }
             }
             items(songs.size) { index ->
-                TrackRow(core, songs, index, null, playing, liked, open)
+                TrackRow(
+                    core, songs, index, null, playing, view.library.liked, open, marked = view.mixed,
+                )
             }
-        } else if (active.isEmpty() && underway?.left == null) item {
+        } else if (kept != null && active.isEmpty() && left.isEmpty()) item {
             Text(
                 "Nada baixado ainda. Use o botão de download em um álbum ou playlist, " +
                     "ou “Baixar” nas opções de uma música.",
@@ -150,16 +159,28 @@ fun DownloadsList(core: Core, slug: String, playing: String?, liked: Set<String>
             )
         }
     }
-    if (asking) ConfirmRemoval(
-        "Parar os downloads em andamento? O que já foi baixado dos álbuns e playlists " +
-            "ainda incompletos também será removido.",
-        { asking = false },
-        keep = KEEP_GOING,
-    ) { core.cancelDownloads(slug) }
+    stopping?.let { account ->
+        val whose = if (view.mixed) " do ${account.service}" else ""
+        ConfirmRemoval(
+            "Parar os downloads em andamento$whose? O que já foi baixado dos álbuns e playlists " +
+                "ainda incompletos também será removido.",
+            { stopping = null },
+            keep = KEEP_GOING,
+        ) { core.cancelDownloads(account.slug) }
+    }
 }
 
+/** The name of an album or a playlist, which are all a list of collections holds. */
+val Item.name
+    get() = when (this) {
+        is Item.Album -> album.name
+        is Item.Playlist -> playlist.name
+        else -> ""
+    }
+
+/** What an account still fetches. `service` names it where there are several. */
 @Composable
-private fun Left(left: DownloadsLeft, cancel: () -> Unit) = Column(
+private fun Left(left: DownloadsLeft, service: String?, cancel: () -> Unit) = Column(
     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -169,19 +190,27 @@ private fun Left(left: DownloadsLeft, cancel: () -> Unit) = Column(
             is DownloadPause.Metered -> "Esperando o Wi-Fi"
             is DownloadPause.Resting -> "O serviço pediu uma pausa de ${pause.seconds} s"
         }
-        Text("$state · ${songs(left.songs.toInt())}", Modifier.weight(1f))
+        val parts = listOfNotNull(service, state, songs(left.songs.toInt()))
+        Text(parts.joinToString(" · "), Modifier.weight(1f))
         TextButton(cancel) { Text("Cancelar") }
     }
     LinearProgressIndicator({ left.share }, Modifier.fillMaxWidth())
 }
 
 @Composable
-private fun DownloadRow(core: Core, slug: String, downloaded: Downloaded, open: (Page) -> Unit) {
+private fun DownloadRow(
+    core: Core,
+    slug: String,
+    downloaded: Downloaded,
+    mark: String?,
+    open: (Page) -> Unit,
+) {
     val count = if (downloaded.state == DownloadState.DONE) songs(downloaded.total.toInt())
     else "${downloaded.done} de ${downloaded.total}"
     @Composable
     fun collection(kind: CollectionKind, page: Page, cover: String?) = LineRow(
         page.name, count,
+        mark = mark,
         leading = { Cover(core, cover, SMALL, Modifier.size(48.dp)) },
         trailing = { DownloadButton(core, slug, kind, page.id, page.name) },
     ) { open(page) }
@@ -193,6 +222,7 @@ private fun DownloadRow(core: Core, slug: String, downloaded: Downloaded, open: 
             val failed = downloaded.state == DownloadState.FAILED
             LineRow(
                 track.name, if (failed) "Não foi possível baixar" else track.artists,
+                mark = mark,
                 leading = { Cover(core, track.cover, SMALL, Modifier.size(48.dp)) },
                 trailing = {
                     if (failed) TextButton({ core.retryDownloads(slug) }) { Text("Tentar de novo") }

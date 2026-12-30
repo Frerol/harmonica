@@ -29,8 +29,10 @@ The files are in `android/app/src/main/kotlin/app/harmonica`.
 | `DownloadService.kt` | Keeps the process alive while songs download |
 | `DownloadsView.kt` | The downloads list, button and settings |
 | `Covers.kt` | Loads covers and keeps them in memory and on disk |
+| `Merge.kt` | Makes one library and one list of results out of those of several accounts |
 | `Pages.kt` | Navigation and loading of open pages |
 | `MainActivity.kt` | Theme, screen structure, local network permission and browser sign-in |
+| `Theme.kt` | The colors and the logo |
 | `Screens.kt` | Library, search, detail pages and the accounts section |
 | `Settings.kt` | Settings and the equalizer |
 | `Player.kt` | Mini player, full-screen player and queue |
@@ -47,7 +49,11 @@ The files are in `android/app/src/main/kotlin/app/harmonica`.
 
 **From the core to the app.** The actual state follows through the `Listener` interface, on threads of the core. `Core` publishes it as `StateFlow`, and the screens and the services only watch.
 
-**Libraries.** The core says that a library changed, but not what changed. `Core` waits 150 ms to gather a burst of notices and then reads every list again.
+**Libraries.** The core says that a library changed, but not what changed. `Core` waits 150 ms to gather a burst of notices and then reads every list again. It keeps one library for each account, and its `view` flow joins those on show into the one the screens draw. The sorting that takes happens there, off the main thread, and in `kept` for the downloads.
+
+**Search.** `Core` asks every account on show at the same time and joins what they found whenever one of them answers. The core stops the search before in the same account alone, so the two do not cut each other short.
+
+**Mixed lists.** A list with songs of one account starts through `play` or `playCollection`. One with songs of several goes through `playMixed`, which names the account of each song.
 
 **Network.** `Connection` reports every change of network. The core uses it to choose the quality of the next song and to ask again for accounts it could not reach. Its own default for metered networks still sends a Subsonic server's original files, so `Core` sets smaller streams once, on the first launch.
 
@@ -73,4 +79,5 @@ The position is only sent to the `MediaSession` again when it is more than 1.5 s
 - **Covers go through the core.** It has those of downloads at hand without a network, checks addresses and redirects, and reaches HTTP servers on the local network, which Android blocks by default for Kotlin code.
 - **The core changes as little as possible.** What is Harmonica's own lives outside `crates/`, so [updates](upstream.md) come in with few conflicts. The exceptions are listed there.
 - **Only Spotify and Subsonic are offered.** The core carries other services, but the app shows only the two this project focuses on.
+- **The colors are the logo's, not the system's.** `Theme.kt` spells both schemes out. The splash screen and the window behind the first frame take theirs from `res/values*`, so a change there goes along.
 - **No account is on show for the core.** Its `showAccount` stops the music when it goes from one account straight to another, and here the switch only changes what is on screen. `Core.readSettings` is the one exception: the core tells the quality choices of the account on show alone, so it names each one in turn, always passing through none, which leaves the music playing.

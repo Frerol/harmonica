@@ -18,8 +18,8 @@ Harmonica is an **unofficial** fork of [sonora-core](https://github.com/sonorahq
 
 - Signing in to Spotify and to a Subsonic server, with both accounts open at once
 - Custom headers for a Subsonic server behind a proxy that asks for them
-- A library of playlists, songs, albums and artists
-- Search across songs, albums, artists and playlists
+- One library of playlists, songs, albums and artists for both services, or for one of them
+- Search across songs, albums, artists and playlists of both services at once
 - Album, playlist and artist pages
 - A full-screen player with the queue, shuffle and repeat
 - Spotify's smart shuffle, which mixes suggestions into a playlist
@@ -28,7 +28,7 @@ Harmonica is an **unofficial** fork of [sonora-core](https://github.com/sonorahq
 - Lyrics that follow the song line by line, or word by word where a source times them so
 - A ten-band equalizer with presets, bass and treble
 - Sound quality for each service, chosen separately for Wi-Fi and mobile data
-- Layouts for tablets, phones and phones on their side, in the system's colors on Android 12 and later
+- Layouts for tablets, phones and phones on their side, in the dark orange of the logo, with a dark and a light theme that follow the system
 
 ## What is missing
 
