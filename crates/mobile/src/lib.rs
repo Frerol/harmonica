@@ -53,6 +53,7 @@ mod streams;
 mod systemplayer;
 mod webplayer;
 
+use std::collections::HashMap;
 use std::future::Future;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -226,7 +227,7 @@ pub struct Sonora {
     pages: Arc<pages::Pages>,
     scrobbling: Arc<scrobbling::Scrobbling>,
     /// The search under way and the account it asks, which the next one stops.
-    searching: Mutex<Option<(String, AbortHandle)>>,
+    searching: Mutex<HashMap<String, AbortHandle>>,
     player: player::Handle,
     /// Held by the playlist change under way, since one is made at a time.
     changes: Arc<tokio::sync::Mutex<()>>,
@@ -243,21 +244,21 @@ impl Sonora {
         self.answer(self.runtime.spawn(work)).await
     }
 
-    /// Runs a search like `run` does and stops the one before it. An app cannot stop a call it no
-    /// longer waits for, so typing would leave a search running for every letter.
+    /// Runs a search of `slug` like `run` does and stops the one before it, but not that of another
+    /// account. An app cannot stop a call it no longer waits for, so typing would leave a search
+    /// running for every letter.
     pub(crate) async fn run_search<T, F>(&self, slug: String, work: F) -> Result<T, CoreError>
     where
         T: Send + 'static,
         F: Future<Output = anyhow::Result<T>> + Send + 'static,
     {
         let task = self.runtime.spawn(work);
-        let running = (slug, task.abort_handle());
         let before = self
             .searching
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .replace(running);
-        if let Some((_, before)) = before {
+            .insert(slug, task.abort_handle());
+        if let Some(before) = before {
             before.abort();
         }
         self.answer(task).await
@@ -485,13 +486,12 @@ impl Sonora {
         self.see_off(&slug);
         self.history.leave(&slug);
         // A search that went on would leave what it finds for the next account.
-        let searching = |(owner, _): &mut (String, AbortHandle)| *owner == slug;
         let search = self
             .searching
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .take_if(searching);
-        if let Some((_, search)) = search {
+            .remove(&slug);
+        if let Some(search) = search {
             search.abort();
         }
         // Whatever reads for the account ends up nowhere once it is gone, so the pages go after it.
@@ -549,6 +549,39 @@ impl Sonora {
             origin,
             shuffled,
             opener: None,
+        })
+    }
+
+    /// Plays songs of several accounts as one list from `index` on, or without one from the song it
+    /// opens with, which is a random one when shuffle is on. `shuffled` turns shuffle on first. Songs
+    /// the core no longer knows are left out.
+    pub fn play_mixed(
+        &self,
+        songs: Vec<SongKey>,
+        index: Option<u32>,
+        shuffled: bool,
+        origin: Option<Origin>,
+    ) -> Playback {
+        let mut mixed = Vec::with_capacity(songs.len());
+        let mut start = None;
+        for (at, SongKey { provider, id }) in songs.into_iter().enumerate() {
+            let known = self.accounts.pooled(&provider, &[id]).pop();
+            if let Some(track) = known {
+                if index.is_some_and(|index| index as usize == at) {
+                    start = Some(mixed.len());
+                }
+                mixed.push((provider, track));
+            }
+        }
+        // Another song than the one tapped must not play in its place.
+        if index.is_some() && start.is_none() {
+            mixed.clear();
+        }
+        self.player.tap(Command::PlayMixed {
+            songs: mixed,
+            index: start,
+            shuffled,
+            origin,
         })
     }
 

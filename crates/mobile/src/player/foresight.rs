@@ -56,6 +56,32 @@ pub(super) fn opener(
     .unwrap_or_default()
 }
 
+/// Which of `songs` a list of several accounts opens with, by the same rules.
+pub(super) fn mixed_opener(
+    accounts: &Accounts,
+    stock: &dyn Stock,
+    songs: &[(String, music::Track)],
+    shuffled: bool,
+) -> usize {
+    let plays = |(slug, track): &(String, music::Track)| {
+        let id = track.id.as_ref().map(ToString::to_string);
+        plays(accounts, stock, slug, id.as_deref(), track.playable)
+    };
+    // Songs that do not play right now, such as those out of reach offline, are the last resort.
+    let ready: Vec<usize> = (0..songs.len()).filter(|at| plays(&songs[*at])).collect();
+    let playable = || {
+        (0..songs.len())
+            .filter(|at| songs[*at].1.playable)
+            .collect()
+    };
+    let choice: Vec<usize> = if ready.is_empty() { playable() } else { ready };
+    match shuffled {
+        true => fastrand::choice(choice),
+        false => choice.first().copied(),
+    }
+    .unwrap_or_default()
+}
+
 /// Whether "previous" starts a song over that is at `at`, past an opening that is skipped.
 pub(super) fn restarts(at: Duration, opening: Duration, has_previous: bool) -> bool {
     at > opening + RESTART_AFTER || !has_previous
@@ -168,6 +194,22 @@ impl Handle {
                     origin,
                     shuffled,
                     opener,
+                }
+            }
+            Command::PlayMixed {
+                songs,
+                index,
+                shuffled,
+                origin,
+            } => {
+                let shuffles = shuffled || playback.shuffle;
+                let index = index
+                    .or_else(|| Some(mixed_opener(&self.accounts, &*self.stock, &songs, shuffles)));
+                Command::PlayMixed {
+                    songs,
+                    index,
+                    shuffled,
+                    origin,
                 }
             }
             command => command,
@@ -303,6 +345,20 @@ impl Handle {
                     origin,
                     at,
                 );
+            }
+            Command::PlayMixed {
+                songs,
+                index,
+                shuffled,
+                origin,
+            } => {
+                playback.shuffle |= shuffled;
+                let index = index.unwrap_or_default();
+                let Some((slug, _)) = songs.get(index) else {
+                    return at;
+                };
+                let tracks: Vec<_> = songs.iter().map(|(_, track)| track.clone()).collect();
+                return self.start(playback, slug, &tracks, index, origin, at);
             }
             Command::Radio(tuned) => {
                 return self.start(

@@ -847,6 +847,12 @@ impl<O: Provenance> Order<O> {
         self.past.iter().map(|entry| entry.uid.as_str())
     }
 
+    /// The occurrence identities of the songs of the collection in its own order. Right after `start`
+    /// they are all it was given, with those too far back for `past`.
+    pub fn source_uids(&self) -> impl Iterator<Item = &str> {
+        self.source.iter().map(|entry| entry.uid.as_str())
+    }
+
     pub fn current(&self) -> Option<&Track> {
         self.current.as_ref().map(|entry| entry.track.as_ref())
     }
@@ -995,6 +1001,20 @@ impl<O: Provenance> Order<O> {
         self.source
             .retain(|entry| heard.contains(&entry.uid) || !uids.contains(&entry.uid));
         if before != self.upcoming.len() + self.source.len() {
+            self.changed();
+        }
+    }
+
+    /// Drops the songs `uids` from everywhere, those that played included, so that neither a shuffle
+    /// nor a reset brings them back. The current song must not be among them.
+    pub fn drop_entries(&mut self, uids: &HashSet<String>) {
+        if sift(
+            &mut self.past,
+            &mut self.current,
+            &mut self.upcoming,
+            &mut self.source,
+            |entry| !uids.contains(&entry.uid),
+        ) {
             self.changed();
         }
     }

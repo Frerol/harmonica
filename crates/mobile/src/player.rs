@@ -336,6 +336,14 @@ pub(crate) enum Command {
         shuffled: bool,
         opener: Option<usize>,
     },
+    /// Plays songs of several accounts, each with the slug of its own, as one list. It starts at
+    /// `index`, or with a song the player picks.
+    PlayMixed {
+        songs: Vec<(String, music::Track)>,
+        index: Option<usize>,
+        shuffled: bool,
+        origin: Option<Origin>,
+    },
     /// The songs of a collection that were not read yet when it started to play.
     Complete {
         slug: String,
@@ -460,6 +468,7 @@ impl Command {
                 self,
                 Self::Play { .. }
                     | Self::PlayAny { .. }
+                    | Self::PlayMixed { .. }
                     | Self::Radio(_)
                     | Self::Forget(_)
                     | Self::Leave
@@ -1008,6 +1017,21 @@ impl Deck {
                 let index = opener.unwrap_or_else(|| self.opener(&slug, &tracks));
                 self.play(slug, tracks, index, origin);
             }
+            Command::PlayMixed {
+                songs,
+                index,
+                shuffled,
+                origin,
+            } => {
+                if shuffled {
+                    self.order.set_shuffle(true);
+                }
+                let index = index.unwrap_or_else(|| {
+                    let shuffles = self.order.shuffle();
+                    foresight::mixed_opener(&self.accounts, &*self.stock, &songs, shuffles)
+                });
+                self.play_mixed(songs, index, origin);
+            }
             Command::Complete { slug, origin, rest } => self.complete(slug, origin, rest),
             Command::Place {
                 slug,
@@ -1283,18 +1307,12 @@ impl Deck {
 
     /// Takes every queued track of an account that signed out from the queue.
     fn drop_guests(&mut self, slug: &str) {
-        let gone: Vec<String> = self
+        let gone: HashSet<String> = self
             .guests
-            .iter()
-            .filter(|(_, owner)| *owner == slug)
-            .map(|(uid, _)| uid.clone())
+            .extract_if(|_, owner| owner == slug)
+            .map(|(uid, _)| uid)
             .collect();
-        for uid in gone {
-            if let Some(at) = self.order.position(&uid) {
-                self.order.remove(at);
-            }
-            self.guests.remove(&uid);
-        }
+        self.order.drop_entries(&gone);
         self.relined();
     }
 
@@ -1494,6 +1512,35 @@ impl Deck {
         if let Some(track) = self.queue_up(slug, tracks, index, origin) {
             self.load(&track, Start::Chosen);
         }
+    }
+
+    /// Does what [`Self::play`] does with songs of several accounts. The queue is that of the account
+    /// whose song it starts with, and the others are its guests.
+    fn play_mixed(
+        &mut self,
+        songs: Vec<(String, music::Track)>,
+        index: usize,
+        origin: Option<Origin>,
+    ) {
+        let Some((slug, _)) = songs.get(index).filter(|(_, track)| track.playable) else {
+            return self.listener.problem(Problem::Unavailable);
+        };
+        let slug = slug.clone();
+        let kept = |(_, track): &&(String, music::Track)| track.playable || track.id.is_some();
+        let index = songs[..index].iter().filter(kept).count();
+        // The order leaves out the same songs, so the owners line up with its entries. An id does not
+        // tell them apart, since two services may use the same one.
+        let (owners, tracks): (Vec<_>, Vec<_>) =
+            songs.into_iter().filter(|song| kept(&song)).unzip();
+        let Some(track) = self.queue_up(slug.clone(), tracks, index, origin) else {
+            return;
+        };
+        let owned = self.order.source_uids().zip(owners);
+        self.guests = owned
+            .filter(|(_, owner)| *owner != slug)
+            .map(|(uid, owner)| (uid.to_owned(), owner))
+            .collect();
+        self.load(&track, Start::Chosen);
     }
 
     /// Replaces the queue and answers the song at `index`, which is the current one now.

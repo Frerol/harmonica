@@ -38,6 +38,8 @@ Outside `android/` and `docs/`, Harmonica changes these of Sonora's files:
 - **`crates/mobile/src/library.rs`** has `pinned_playlists`, which hands the pins of Spotify to the app.
 - **Custom headers for Subsonic**, which the core had no way to send. Keep `crates/music/src/headers.rs` and what uses it: `SignIn::Credentials` in `crates/music/src/lib.rs` (matched in `crates/jellyfin` too), `follow` in `crates/music/src/picture.rs`, `media_with` in `crates/sound/src/ranged.rs`, `with_headers` in `crates/subsonic` and `ServerHeader` in `crates/mobile/src/session.rs`.
 - **Smart shuffle on the phone**, whose rules the core had but did not hand out. Keep `SmartShuffle` and `smart_shuffle` in `crates/mobile/src/player.rs`, `player/foresight.rs`, `keeper.rs` and `lib.rs`.
+- **Lists of several accounts**, which the core could queue but not start. Keep `play_mixed`, `SongKey` and `PlayMixed` in `crates/mobile/src/lib.rs`, `models.rs`, `player.rs` and `player/foresight.rs`, with `source_uids` and `drop_entries` in `crates/logic/src/queue.rs`, which tell the songs of each account apart and take them out when it signs out.
+- **A search in each account at a time** instead of one in all of them. Keep `searching` in `crates/mobile/src/lib.rs` as a map by account.
 
 Beyond that, leave `crates/` alone. A fix that would help Sonora too should be proposed to the original project.
 

@@ -313,3 +313,16 @@ async fn smart_shuffle_mixes_recommendations_into_a_playlist_alone() {
     assert_eq!(smart(elsewhere), (true, false), "an album is only shuffled");
     assert_eq!(smart(handle.playback()), (true, false));
 }
+
+#[tokio::test]
+async fn a_list_of_two_accounts_is_answered_with_its_opener() {
+    let mut rig = Rig::new();
+    rig.sign_in("two", Features::default());
+    let handle = rig.handle();
+    rig.album(&["a"], 0);
+    rig.agrees(&handle, mixed(&["a", "t", "b"], Some(1), false));
+    rig.agrees(&handle, mixed(&["xt", "a", "t"], None, false));
+    assert_eq!(rig.current(), "a");
+    let said = rig.agrees(&handle, mixed(&["a", "t", "b", "t2"], None, true));
+    assert!(said.shuffle);
+}

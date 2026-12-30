@@ -1288,6 +1288,86 @@ async fn songs_of_two_accounts_share_a_queue() {
     assert_eq!(rig.deck.playing_slug().as_deref(), Some("one"));
 }
 
+/// A list with songs of two accounts, told apart by their names: those of "two" start with a `t`.
+fn mixed(ids: &[&str], index: Option<usize>, shuffled: bool) -> Command {
+    let owner = |id: &str| match id.contains('t') {
+        true => "two".to_owned(),
+        false => "one".to_owned(),
+    };
+    Command::PlayMixed {
+        songs: ids.iter().map(|id| (owner(id), song(id))).collect(),
+        index,
+        shuffled,
+        origin: None,
+    }
+}
+
+#[tokio::test]
+async fn a_list_of_two_accounts_plays_each_song_from_its_own() {
+    let mut rig = Rig::new();
+    rig.sign_in("two", Features::default());
+    rig.send(mixed(&["t1", "a", "t2", "b"], Some(1), false));
+    let owned = |rig: &mut Rig| {
+        let mut owned = Vec::new();
+        while rig.current() != owned.last().map_or("", |(name, _): &(String, _)| name) {
+            owned.push((rig.current(), rig.deck.playing_slug().unwrap()));
+            rig.send(Command::Next).sounds();
+        }
+        owned
+    };
+    let of = |name: &str, slug: &str| (name.to_owned(), slug.to_owned());
+    assert_eq!((rig.past(), rig.upcoming()), ("t1".into(), "t2 b".into()));
+    let expected = [of("a", "one"), of("t2", "two"), of("b", "one")];
+    assert_eq!(owned(&mut rig)[..3], expected);
+
+    // shuffle deals the songs that come before the tapped one too, also after a restart
+    rig.send(mixed(&["t1", "a", "t2", "b", "t3"], Some(4), true));
+    assert_eq!(rig.deck.playing_slug().as_deref(), Some("two"));
+    let mut rig = rig.restart();
+    rig.sign_in("two", Features::default());
+    rig.send(Command::Adopt("two".into()));
+    let uids: Vec<String> = rig.deck.order.upcoming_uids().map(str::to_owned).collect();
+    let names: Vec<String> = rig.upcoming().split(' ').map(str::to_owned).collect();
+    assert_eq!(names.len(), 4);
+    for (uid, name) in uids.iter().zip(&names) {
+        let slug = if name.contains('t') { "two" } else { "one" };
+        assert_eq!(rig.deck.owner(uid), slug, "{name}");
+    }
+
+    // songs too far back for the history, and ids that both services use, keep their owner
+    let far: Vec<String> = (0..600).map(|at| format!("t{at}")).collect();
+    let mut songs: Vec<_> = far.iter().map(|id| ("two".into(), song(id))).collect();
+    songs.push(("one".into(), song("t0")));
+    songs.push(("one".into(), song("a")));
+    rig.send(Command::Shuffle(false));
+    rig.send(Command::PlayMixed {
+        songs,
+        index: Some(601),
+        shuffled: false,
+        origin: None,
+    });
+    rig.send(Command::Shuffle(true));
+    let of_two = |rig: &Rig| {
+        let uids = rig.deck.order.upcoming_uids();
+        uids.filter(|uid| rig.deck.owner(uid) == "two").count()
+    };
+    assert_eq!((rig.deck.order.upcoming().len(), of_two(&rig)), (601, 600));
+    // those of an account that signed out do not come back with a shuffle
+    rig.send(Command::Forget("two".into()));
+    rig.send(Command::Shuffle(false));
+    rig.send(Command::Shuffle(true));
+    assert_eq!((rig.current(), rig.upcoming()), ("a".into(), "t0".into()));
+    rig.sign_in("two", Features::default());
+
+    // a song that cannot play is refused, and an open start passes over it
+    let before = rig.current();
+    rig.send(mixed(&["xt", "a"], Some(0), false));
+    assert_eq!((rig.current(), rig.problems()), (before, 1));
+    rig.send(Command::Shuffle(false));
+    rig.send(mixed(&["xt", "a", "t"], None, false));
+    assert_eq!((rig.current(), rig.upcoming()), ("a".into(), "t".into()));
+}
+
 #[tokio::test]
 async fn each_play_is_reported_to_the_account_of_its_song() {
     let mut rig = Rig::new();

@@ -39,6 +39,13 @@ pub struct Track {
     pub disc_number: u32,
 }
 
+/// Names a song of an account.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct SongKey {
+    pub provider: String,
+    pub id: String,
+}
+
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct ArtistRef {
     pub name: String,
