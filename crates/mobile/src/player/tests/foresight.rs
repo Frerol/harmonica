@@ -247,3 +247,69 @@ async fn a_step_between_similar_songs_stays_in_their_radio() {
     rig.sounds();
     assert_eq!(rig.agrees(&handle, Command::StepBack).origin, Some(album()));
 }
+
+#[tokio::test]
+async fn smart_shuffle_mixes_recommendations_into_a_playlist_alone() {
+    let mut rig = Rig::new();
+    rig.sign_in(
+        "one",
+        Features::default().with::<dyn music::features::SmartShuffle>(Arc::new(FakeSmartShuffle)),
+    );
+    let handle = rig.handle();
+    let ids = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"];
+    let play = |origin| Command::Play {
+        slug: "one".into(),
+        tracks: songs(&ids),
+        index: 0,
+        origin: Some(origin),
+    };
+    let playlist = || Origin {
+        kind: OriginKind::Playlist,
+        id: "p".into(),
+        name: "Mine".into(),
+    };
+    let smart = |playback: Playback| (playback.shuffle, playback.smart_shuffle);
+
+    rig.send(play(album()));
+    assert!(!handle.playback().smart_shuffle_offered);
+    let refused = rig.agrees(&handle, Command::SmartShuffle(true));
+    assert_eq!(smart(refused), (false, false));
+
+    rig.send(play(playlist()));
+    assert!(handle.playback().smart_shuffle_offered);
+    let said = rig.agrees(&handle, Command::SmartShuffle(true));
+    assert_eq!(smart(said), (true, true));
+    assert_eq!(smart(handle.playback()), (true, true));
+    rig.similar().await;
+    let mixed = |rig: &Rig| {
+        rig.upcoming()
+            .split(' ')
+            .filter(|name| name.starts_with('r'))
+            .count()
+    };
+    assert!(mixed(&rig) > 0);
+    let queue = handle.shown.lock().unwrap().queue.clone();
+    let told = queue
+        .upcoming
+        .iter()
+        .filter(|song| song.reason == QueuedAs::Recommended);
+    assert_eq!(told.count(), mixed(&rig));
+
+    let mut rig = rig.restart();
+    assert!(rig.deck.order.shuffle_mode() == Shuffle::Smart);
+    rig.sign_in(
+        "one",
+        Features::default().with::<dyn music::features::SmartShuffle>(Arc::new(FakeSmartShuffle)),
+    );
+    let handle = rig.handle();
+    rig.send(play(playlist()));
+    rig.similar().await;
+    let said = rig.agrees(&handle, Command::SmartShuffle(false));
+    assert_eq!(smart(said), (true, false));
+    assert_eq!(mixed(&rig), 0);
+
+    rig.agrees(&handle, Command::SmartShuffle(true));
+    let elsewhere = rig.agrees(&handle, play(album()));
+    assert_eq!(smart(elsewhere), (true, false), "an album is only shuffled");
+    assert_eq!(smart(handle.playback()), (true, false));
+}

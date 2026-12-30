@@ -7,9 +7,11 @@
 
 use std::time::{Duration, Instant, SystemTime};
 
+use music::features::SmartShuffle;
+
 use super::{
-    Command, Handle, LONGEST_COUNT, Origin, Playback, Queue, QueuedAs, RESTART_AFTER, Repeat,
-    Shown, Sleep, SleepTimer, Status, Stock, millis,
+    Command, Handle, LONGEST_COUNT, Origin, OriginKind, Playback, Queue, QueuedAs, RESTART_AFTER,
+    Repeat, Shown, Sleep, SleepTimer, Status, Stock, millis,
 };
 use crate::models::Track;
 use crate::session::Accounts;
@@ -107,6 +109,19 @@ impl Queue {
             .rev()
             .find(|at| self.around(*at).is_some_and(|(track, _)| track.playable))
     }
+}
+
+/// Whether the account `slug` recommends songs of its own to mix into `origin`, which only Spotify
+/// does and only for a playlist.
+pub(super) fn offers_smart_shuffle(
+    accounts: &Accounts,
+    slug: &str,
+    origin: Option<&Origin>,
+) -> bool {
+    origin.is_some_and(|origin| origin.kind == OriginKind::Playlist)
+        && accounts
+            .signed(slug)
+            .is_ok_and(|signed| signed.features.has::<dyn SmartShuffle>())
 }
 
 impl Handle {
@@ -236,6 +251,16 @@ impl Handle {
             }
             Command::Shuffle(on) if playback.shuffle != *on => {
                 playback.shuffle = *on;
+                playback.smart_shuffle = false;
+                return None;
+            }
+            Command::SmartShuffle(true) if playback.smart_shuffle_offered => {
+                playback.shuffle = true;
+                playback.smart_shuffle = true;
+                return None;
+            }
+            Command::SmartShuffle(false) => {
+                playback.smart_shuffle = false;
                 return None;
             }
             Command::Repeat(repeat) => {
@@ -343,6 +368,9 @@ impl Handle {
         };
         playback.turn(self.accounts.copier(slug).track(track));
         playback.origin = origin.clone();
+        playback.smart_shuffle_offered =
+            offers_smart_shuffle(&self.accounts, slug, origin.as_ref());
+        playback.smart_shuffle &= playback.smart_shuffle_offered;
         playback.has_previous = index > 0 && !playback.shuffle;
         playback.has_next = match playback.shuffle {
             true => tracks.len() > 1,

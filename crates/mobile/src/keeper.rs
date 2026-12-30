@@ -28,6 +28,7 @@ pub(crate) fn lenient<'de, D: Deserializer<'de>, T: DeserializeOwned + Default>(
 #[serde(default)]
 pub(crate) struct Kept {
     pub shuffle: bool,
+    pub smart_shuffle: bool,
     #[serde(deserialize_with = "lenient")]
     pub repeat: Repeat,
     pub autoplay: bool,
@@ -39,6 +40,7 @@ impl Default for Kept {
     fn default() -> Self {
         Self {
             shuffle: false,
+            smart_shuffle: false,
             repeat: Repeat::Off,
             autoplay: true,
             queue: None,

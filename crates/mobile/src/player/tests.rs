@@ -117,6 +117,16 @@ impl Radio for FakeRadio {
     }
 }
 
+/// Recommends `r1` to `r3` for any playlist.
+struct FakeSmartShuffle;
+
+#[async_trait]
+impl music::features::SmartShuffle for FakeSmartShuffle {
+    async fn recommendations(&self, _playlist_id: &str) -> Result<Vec<music::Track>> {
+        Ok(songs(&["r1", "r2", "r3"]))
+    }
+}
+
 /// The player asks a catalogue only whether it is there, and tells it what was played. It is not
 /// there while `offline` is set, and its session has ended once `ended` is.
 #[derive(Default)]

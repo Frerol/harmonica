@@ -12,6 +12,7 @@ use std::time::{Duration, Instant, SystemTime};
 use logic::origin::Provenance;
 use logic::queue::{Fetched, Order, QueueKind, QueuePlacement, QueuePosition, Request, Resume};
 use logic::session::PROBE;
+use music::connect::Shuffle;
 use music::vault::Vault;
 use music::{
     Cause, Encoding, ItemId, PlaybackConfig, PlaybackEvent, PlaybackFactory, TrackId, TrackSignal,
@@ -165,6 +166,10 @@ pub struct Playback {
     pub position_ms: u64,
     pub duration_ms: u64,
     pub shuffle: bool,
+    /// Whether that shuffle mixes in songs the playlist lacks.
+    pub smart_shuffle: bool,
+    /// Whether what plays can be shuffled that way.
+    pub smart_shuffle_offered: bool,
     pub repeat: Repeat,
     pub has_next: bool,
     pub has_previous: bool,
@@ -193,6 +198,8 @@ pub enum QueuedAs {
     Context,
     /// A similar track that autoplay added.
     Similar,
+    /// A song smart shuffle mixed in with the collection.
+    Recommended,
 }
 
 /// One song of the queue. `uid` names this occurrence, so the same song queued twice
@@ -357,6 +364,8 @@ pub(crate) enum Command {
     StepBack,
     Seek(Duration),
     Shuffle(bool),
+    /// Mixes recommendations into a shuffled playlist, or goes back to plain shuffle.
+    SmartShuffle(bool),
     Repeat(Repeat),
     Jump(String),
     Remove(String),
@@ -577,6 +586,7 @@ pub(crate) fn start(
         .unwrap_or_else(PoisonError::into_inner)
         .playback = Playback {
         shuffle: deck.order.shuffle(),
+        smart_shuffle: deck.order.shuffle_mode() == Shuffle::Smart,
         repeat: deck.repeat(),
         autoplay: deck.order.autoplay(),
         ..Playback::default()
@@ -806,7 +816,10 @@ impl Deck {
             commands,
         } = reach;
         let kept = keeper.read();
-        let mut order = Order::new(kept.shuffle);
+        let mut order = Order::new(match kept.shuffle && kept.smart_shuffle {
+            true => Shuffle::Smart,
+            false => kept.shuffle.into(),
+        });
         order.set_repeat(connected(kept.repeat));
         order.set_autoplay(kept.autoplay);
         Self {
@@ -915,7 +928,7 @@ impl Deck {
                 commands: self.commands,
             },
         );
-        fresh.order = Order::new(self.order.shuffle());
+        fresh.order = Order::new(self.order.shuffle_mode());
         fresh.order.set_repeat(self.order.repeat());
         fresh.order.set_autoplay(self.order.autoplay());
         (fresh.sleep, fresh.noted, fresh.signals) = (self.sleep, self.noted, self.signals);
@@ -1021,6 +1034,18 @@ impl Deck {
             Command::Shuffle(on) => {
                 self.order.set_shuffle(on);
                 self.relined();
+            }
+            Command::SmartShuffle(on) => {
+                let mode = match on {
+                    true => Shuffle::Smart,
+                    false => Shuffle::On,
+                };
+                if !on && self.order.shuffle_mode() == Shuffle::Smart
+                    || on && self.offers_smart_shuffle()
+                {
+                    self.order.set_shuffle_mode(mode);
+                    self.relined();
+                }
             }
             Command::Repeat(repeat) => {
                 self.order.set_repeat(connected(repeat));
@@ -1483,7 +1508,19 @@ impl Deck {
         self.revivable = None;
         self.taken = None;
         self.guests.clear();
-        self.order.start(tracks, index, origin)
+        let track = self.order.start(tracks, index, origin);
+        // Another service would answer with its radio, which the listener never asked for.
+        if self.order.shuffle_mode() == Shuffle::Smart && !self.offers_smart_shuffle() {
+            self.order.set_shuffle_mode(Shuffle::On);
+        }
+        track
+    }
+
+    /// Whether the account of the queue has recommendations for what it plays.
+    fn offers_smart_shuffle(&self) -> bool {
+        self.slug.as_ref().is_some_and(|slug| {
+            foresight::offers_smart_shuffle(&self.accounts, slug, self.order.context_origin())
+        })
     }
 
     /// Puts the songs a collection was missing when it started behind the ones it had, or in among
@@ -2603,6 +2640,7 @@ impl Deck {
         self.written = Some(now);
         self.keeper.write(Kept {
             shuffle: self.order.shuffle(),
+            smart_shuffle: self.order.shuffle_mode() == Shuffle::Smart,
             repeat: self.repeat(),
             autoplay: self.order.autoplay(),
             // A queue whose account is not back yet is kept until it is or another one starts.
@@ -2632,6 +2670,8 @@ impl Deck {
             position_ms: millis(self.now()),
             duration_ms: millis(self.duration),
             shuffle: self.order.shuffle(),
+            smart_shuffle: self.order.shuffle_mode() == Shuffle::Smart,
+            smart_shuffle_offered: self.offers_smart_shuffle(),
             repeat: self.repeat(),
             has_next: self.order.can_next(),
             has_previous: self.order.has_previous(),
@@ -2655,6 +2695,7 @@ impl Deck {
         let reason = |position| match self.order.kind(position) {
             Some(QueueKind::Queued) => QueuedAs::Asked,
             Some(QueueKind::Suggested) => QueuedAs::Similar,
+            _ if self.order.recommended(position) => QueuedAs::Recommended,
             _ => QueuedAs::Context,
         };
         let queue = (revision != self.told_revision).then(|| Queue {

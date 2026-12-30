@@ -587,6 +587,12 @@ impl Sonora {
         self.player.tap(Command::Shuffle(on))
     }
 
+    /// Mixes recommendations into the playlist that plays, which turns shuffle on, or goes back to
+    /// plain shuffle. It does nothing for what `Playback::smart_shuffle_offered` rules out.
+    pub fn set_smart_shuffle(&self, on: bool) -> Playback {
+        self.player.tap(Command::SmartShuffle(on))
+    }
+
     pub fn set_repeat(&self, repeat: Repeat) -> Playback {
         self.player.tap(Command::Repeat(repeat))
     }
