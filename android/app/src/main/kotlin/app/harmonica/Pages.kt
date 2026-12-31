@@ -16,7 +16,7 @@ import org.sonorahq.sonora.core.Track
 
 enum class Tab { LIBRARY, SEARCH, SETTINGS }
 
-enum class PageKind { ALBUM, PLAYLIST, ARTIST, FOLDER, EQUALIZER }
+enum class PageKind { ALBUM, PLAYLIST, ARTIST, FOLDER, EQUALIZER, SERVICES }
 
 /** A page that opens on top of a tab. */
 data class Page(val kind: PageKind, val provider: String, val id: String, val name: String)
@@ -126,7 +126,7 @@ class Navigator : ViewModel() {
                 rows = core.folder(page.provider, page.id),
             )
             // Its screen reads the settings itself.
-            PageKind.EQUALIZER -> Unit
+            PageKind.EQUALIZER, PageKind.SERVICES -> Unit
         }
     }
 }

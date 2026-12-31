@@ -111,7 +111,7 @@ private val Tab.label
     get() = when (this) {
         Tab.LIBRARY -> "Biblioteca"
         Tab.SEARCH -> "Busca"
-        Tab.SETTINGS -> "Ajustes"
+        Tab.SETTINGS -> "Configurações"
     }
 
 private val Tab.icon
@@ -182,13 +182,16 @@ private fun Home(
                         when {
                             entry?.page?.kind == PageKind.EQUALIZER ->
                                 EqualizerScreen(core, back = navigator::back)
+                            entry?.page?.kind == PageKind.SERVICES -> ServicesScreen(
+                                core, back = navigator::back, signInToSpotify, signInToSubsonic,
+                            )
                             entry != null -> PageScreen(
                                 core, entry, playing, open,
                                 retry = { navigator.load(core, entry) },
                                 back = navigator::back,
                             )
                             navigator.tab == Tab.SETTINGS ->
-                                SettingsScreen(core, open, signInToSpotify, signInToSubsonic)
+                                SettingsScreen(core, open)
                             view.accounts.isEmpty() -> Column(
                                 Modifier.fillMaxSize().padding(32.dp),
                                 verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
@@ -196,7 +199,10 @@ private fun Home(
                             ) {
                                 Logo()
                                 Text("Entre em uma conta para começar.")
-                                Button({ navigator.go(Tab.SETTINGS) }) { Text("Entrar") }
+                                Button({
+                                    navigator.go(Tab.SETTINGS)
+                                    open(servicesPage)
+                                }) { Text("Entrar") }
                             }
                             navigator.tab == Tab.SEARCH -> SearchScreen(core, view, playing, open)
                             else -> LibraryScreen(core, view, playing, open)

@@ -8,7 +8,7 @@ Harmonica has no server of its own, no ads and no telemetry. It talks to the ser
 - **Deezer:** the same as with Spotify. You sign in on Deezer's own page, shown inside the app. Harmonica does not read what you type there. It keeps the session cookie the page sets and drops the rest once the sign-in is over.
 - **YouTube Music:** the same as with Deezer, on Google's own page. The cookies the app keeps open your Google account, not YouTube Music alone. Without an account, searches and requests for music still go to YouTube. Now and then the app opens a page of YouTube out of sight, which proves to YouTube that a browser is there.
 - **Subsonic:** the same, only to the server you set up. With an `http://` address, the data travels unencrypted. That includes any custom headers. Outside your own network, use `https://` or a VPN. Custom headers go to that server alone.
-- **Lyrics:** while they are open, details of the playing song and of the next one, such as title, artist, album and duration, go to the lyrics sources that are on. By default those are your own server, Spotify, Unison, lrc.red, YouTube Music and LRCLIB. Apart from [downloads](#what-stays-on-the-device), nothing is sent while the lyrics are closed, and **Letras no player** (Lyrics in the player) in **Ajustes** (Settings) turns them off altogether.
+- **Lyrics:** while they are open, details of the playing song and of the next one, such as title, artist, album and duration, go to the lyrics sources that are on. By default those are your own server, Spotify, Unison, lrc.red, YouTube Music and LRCLIB. Apart from [downloads](#what-stays-on-the-device), nothing is sent while the lyrics are closed, and **Mostrar letras** (Show lyrics) in **Configurações** (Settings) turns them off altogether.
 
 ## What stays on the device
 
@@ -26,11 +26,11 @@ These folders, except the one on the card, are private to the app, and Android k
 
 Downloaded songs cannot be opened by other apps. Those of Spotify, Deezer and YouTube Music are encrypted and play only in Harmonica, and there is no way to export them. Those of a Subsonic server are kept as the server sent them, inside the app's private folder. On an SD card, which can be read in another device, the songs of every service are encrypted, and the key, covers and lyrics stay in the internal storage. Songs kept because they played are encrypted for every service. The key lies in `files/offline` too.
 
-Downloading a song also looks up its lyrics on the sources above, so that they are there without a network. That does not happen while **Letras no player** is off.
+Downloading a song also looks up its lyrics on the sources above, so that they are there without a network. That does not happen while **Mostrar letras** is off.
 
 The app turns off Android's backup, so that sign-ins are not copied to the cloud.
 
-**Sair** (Sign out) in **Ajustes** (Settings) deletes that service's sign-in, but not its downloads. **Remover tudo** (Remove all), also in **Ajustes**, deletes those of every account. To delete everything, clear the app's data in Android's settings or uninstall it.
+**Sair** (Sign out) in **Configurações** (Settings) → **Serviços de streaming** (Streaming services) deletes that service's sign-in, but not its downloads. **Remover tudo** (Remove all), also in **Configurações**, deletes those of every account. To delete everything, clear the app's data in Android's settings or uninstall it.
 
 ## Permissions
 

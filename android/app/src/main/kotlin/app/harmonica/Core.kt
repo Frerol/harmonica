@@ -312,7 +312,7 @@ class Core(private val context: Context) {
 
             override fun lapsed(slug: String, problem: SignInProblem) {
                 refreshAccounts()
-                _messages.tryEmit("A sessão de $slug expirou. Entre de novo em Ajustes.")
+                _messages.tryEmit("A sessão de $slug expirou. Entre de novo em Configurações.")
             }
         })
     }
@@ -790,6 +790,14 @@ class Core(private val context: Context) {
     fun removeAllDownloads() {
         scope.launch {
             attempt("remove downloads") { sonora.removeAllDownloads() }
+            readStorage()
+        }
+    }
+
+    /** Removes the songs that were kept because they played. The downloads stay. */
+    fun clearPlayed() {
+        scope.launch {
+            attempt("clear played songs") { sonora.clearPlayed() }
             readStorage()
         }
     }

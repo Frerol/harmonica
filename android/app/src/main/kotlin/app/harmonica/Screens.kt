@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -24,10 +25,12 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -39,6 +42,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryScrollableTabRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab as TabHead
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -58,6 +62,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -67,6 +72,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import org.sonorahq.sonora.core.Account
 import org.sonorahq.sonora.core.Album
 import org.sonorahq.sonora.core.ArtistCard
 import org.sonorahq.sonora.core.CollectionKind
@@ -530,61 +536,125 @@ private fun DetailActions(core: Core, page: Page, detail: Detail) {
 /** Takes the server, the username, the password and the headers the server is sent. */
 typealias SubsonicSignIn = (String, String, String, List<ServerHeader>) -> Unit
 
+/** The services one can sign in to, by kind, with their names. */
+val services = mapOf(
+    SPOTIFY to "Spotify",
+    DEEZER to "Deezer",
+    YOUTUBE to "YouTube Music",
+    SUBSONIC to "Subsonic",
+)
+
+/** A card for each service, to sign in to it and out of it. */
 @Composable
-fun AccountsSection(
+fun ServicesScreen(
     core: Core,
+    back: () -> Unit,
     signInToSpotify: () -> Unit,
     signInToSubsonic: SubsonicSignIn,
 ) {
     val accounts by core.accounts.collectAsState()
     val signingIn by core.signingIn.collectAsState()
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        if (signingIn != null) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                CircularProgressIndicator(Modifier.size(24.dp))
-                Text("Entrando…")
-                TextButton(core::cancelSignIn) { Text("Cancelar") }
-            }
+    val free = signingIn == null
+    var form by rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            GlyphButton(R.drawable.ic_back, "Voltar", onClick = back)
+            Text(servicesPage.name, style = MaterialTheme.typography.titleLarge)
         }
-        for (account in accounts) {
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(account.service, style = MaterialTheme.typography.titleMedium)
-                    val state = if (account.away && !account.opening) " · sem conexão" else ""
-                    val name = if (account.authenticated) account.name else "Sem conta"
-                    Text(name + state, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                OutlinedButton({ core.signOut(account.slug) }) { Text("Sair") }
-            }
-        }
-        if (accounts.none { it.kind == SPOTIFY }) {
-            Button(signInToSpotify, enabled = signingIn == null) { Text("Entrar no Spotify") }
-        }
-        if (accounts.none { it.kind == DEEZER }) {
-            Button(core::signInToDeezer, enabled = signingIn == null) { Text("Entrar no Deezer") }
-        }
-        if (accounts.none { it.kind == YOUTUBE }) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button({ core.signInToYouTube(guest = false) }, enabled = signingIn == null) {
-                    Text("Entrar no YouTube Music")
-                }
-                TextButton({ core.signInToYouTube(guest = true) }, enabled = signingIn == null) {
-                    Text("Usar sem conta")
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (!free) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    CircularProgressIndicator(Modifier.size(24.dp))
+                    Text("Entrando…")
+                    TextButton(core::cancelSignIn) { Text("Cancelar") }
                 }
             }
+            for ((kind, name) in services) {
+                val account = accounts.firstOrNull { it.kind == kind }
+                ServiceCard(
+                    kind, name, account,
+                    button = {
+                        when {
+                            account != null -> OutlinedButton(
+                                { core.signOut(account.slug) },
+                                Modifier.semantics { contentDescription = "Sair do $name" },
+                            ) { Text("Sair") }
+                            kind == SUBSONIC -> Button(
+                                { form = !form },
+                                Modifier.semantics {
+                                    contentDescription = if (form) "Fechar o formulário" else "Adicionar servidor"
+                                },
+                            ) { Text(if (form) "Fechar" else "Adicionar") }
+                            else -> Button(
+                                {
+                                    when (kind) {
+                                        SPOTIFY -> signInToSpotify()
+                                        DEEZER -> core.signInToDeezer()
+                                        YOUTUBE -> core.signInToYouTube(guest = false)
+                                    }
+                                },
+                                Modifier.semantics { contentDescription = "Entrar no $name" },
+                                enabled = free,
+                            ) { Text("Entrar") }
+                        }
+                    },
+                ) {
+                    if (account == null && kind == YOUTUBE) {
+                        TextButton({ core.signInToYouTube(guest = true) }, enabled = free) {
+                            Text("Usar modo convidado")
+                        }
+                    }
+                    if (account == null && kind == SUBSONIC && form) {
+                        SubsonicForm(core, enabled = free, onSubmit = signInToSubsonic)
+                    }
+                }
+            }
         }
-        if (accounts.none { it.kind == SUBSONIC }) {
-            SubsonicForm(core, enabled = signingIn == null, onSubmit = signInToSubsonic)
+    }
+}
+
+/** One service with the state of its account, its `button` at the end and `more` under both. */
+@Composable
+private fun ServiceCard(
+    kind: String,
+    name: String,
+    account: Account?,
+    button: @Composable () -> Unit,
+    more: @Composable ColumnScope.() -> Unit,
+) = Surface(
+    Modifier.widthIn(max = 720.dp).fillMaxWidth(),
+    shape = RoundedCornerShape(16.dp),
+    color = MaterialTheme.colorScheme.surfaceContainer,
+) {
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Box(Modifier.size(36.dp), Alignment.Center) {
+                Glyph(kind.serviceIcon, null, Modifier.size(markSide(kind)))
+            }
+            Column(Modifier.weight(1f)) {
+                Text(name, style = MaterialTheme.typography.titleMedium)
+                if (account != null) {
+                    val state = if (account.away && !account.opening) "Sem conexão" else "Conectado"
+                    Text(
+                        "$state · ${if (account.authenticated) account.name else "Modo convidado"}",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+            button()
         }
+        more()
     }
 }
 
@@ -599,7 +669,6 @@ private fun SubsonicForm(core: Core, enabled: Boolean, onSubmit: SubsonicSignIn)
     val filled = headers.filter { it.name.isNotBlank() || it.value.isNotBlank() }
     val wide = Modifier.widthIn(max = 560.dp).fillMaxWidth()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Subsonic", style = MaterialTheme.typography.titleMedium)
         OutlinedTextField(
             server, { server = it }, wide,
             label = { Text("Servidor") },

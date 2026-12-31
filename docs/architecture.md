@@ -27,13 +27,13 @@ The files are in `android/app/src/main/kotlin/app/harmonica`.
 | `PlaybackService.kt` | Background playback, notification, audio focus and media buttons |
 | `Connection.kt` | Tells the core whether there is a network and whether it is metered |
 | `DownloadService.kt` | Keeps the process alive while songs download |
-| `DownloadsView.kt` | The downloads list, button and settings |
+| `DownloadsView.kt` | The downloads list, button and storage settings |
 | `Covers.kt` | Loads covers and keeps them in memory and on disk |
 | `Merge.kt` | Makes one library and one list of results out of those of several accounts |
 | `Pages.kt` | Navigation and loading of open pages |
 | `MainActivity.kt` | Theme, screen structure, local network permission and browser sign-in |
 | `Theme.kt` | The colors and the logo |
-| `Screens.kt` | Library, search, detail pages and the accounts section |
+| `Screens.kt` | Library, search, detail pages and the page of the services |
 | `SignIn.kt` | Sign-in pages of services shown in the app, and the choice of a profile |
 | `Minter.kt` | The hidden page that makes the tokens YouTube asks for |
 | `Settings.kt` | Settings and the equalizer |

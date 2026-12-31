@@ -19,12 +19,14 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -33,8 +35,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 import org.sonorahq.sonora.core.Account
 import org.sonorahq.sonora.core.CollectionKind
 import org.sonorahq.sonora.core.DownloadPause
@@ -44,6 +52,10 @@ import org.sonorahq.sonora.core.DownloadsLeft
 import org.sonorahq.sonora.core.Item
 
 private const val KEEP_GOING = "Continuar baixando"
+/** The most gigabytes the core keeps of played songs. */
+private const val CACHE_MOST = 64f
+/** How often the space in use is measured, in milliseconds. */
+private const val MEASURE = 2_000L
 
 /** Asks before something downloaded goes. `keep` is the button that leaves it as it is. */
 @Composable
@@ -236,33 +248,69 @@ private fun DownloadRow(
     }
 }
 
-/** How songs are kept, and what they take. */
+/** What played songs and downloads may take and do take, measured again and again while it shows. */
 @Composable
-fun DownloadSettingsSection(core: Core) {
-    val saved by core.saved.collectAsState()
+fun StorageSection(core: Core) {
     val storage by core.storage.collectAsState()
-    LaunchedEffect(saved) { core.readStorage() }
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(owner) {
+        owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                core.readStorage()
+                delay(MEASURE)
+            }
+        }
+    }
     var asking by remember { mutableStateOf(false) }
     val context = LocalContext.current
     fun size(bytes: ULong) = Formatter.formatShortFileSize(context, bytes.toLong())
     val now = storage ?: return
+    val settings = now.settings
+    Group("Faixas tocadas")
+    SwitchRow(
+        "Manter faixas tocadas", "Salva o que você toca, para que tocar de novo não baixe nada",
+        settings.keepsPlayed, { core.setDownloadSettings(settings.copy(keepsPlayed = it)) },
+    )
+    if (settings.keepsPlayed) CacheSizeRow(settings.cacheGigabytes.toInt()) {
+        core.setDownloadSettings(settings.copy(cacheGigabytes = it.toUInt()))
+    }
+    SettingRow("Espaço usado", size(now.usage.played)) {
+        TextButton(core::clearPlayed, enabled = now.usage.played > 0u) { Text("Limpar") }
+    }
+    Group("Downloads")
     SwitchRow(
         "Baixar só no Wi-Fi", "Em dados móveis, os downloads esperam",
-        now.settings.wifiOnly, { core.setDownloadSettings(now.settings.copy(wifiOnly = it)) },
-    )
-    SwitchRow(
-        "Guardar músicas tocadas",
-        "Até ${now.settings.cacheGigabytes} GB, para não carregar de novo · ${size(now.usage.played)} em uso",
-        now.settings.keepsPlayed, { core.setDownloadSettings(now.settings.copy(keepsPlayed = it)) },
+        settings.wifiOnly, { core.setDownloadSettings(settings.copy(wifiOnly = it)) },
     )
     PlaceRow(core, now.places, ::size)
-    SettingRow("Espaço dos downloads", size(now.usage.downloads)) {
+    SettingRow("Espaço usado", size(now.usage.downloads)) {
         TextButton({ asking = true }, enabled = now.usage.downloads > 0u) { Text("Remover tudo") }
     }
     if (asking) ConfirmRemoval(
         "Remover todos os downloads, de todas as contas?", { asking = false },
         remove = core::removeAllDownloads,
     )
+}
+
+/** How many gigabytes the played songs may take. It changes once the slider is let go. */
+@Composable
+private fun CacheSizeRow(gigabytes: Int, change: (Int) -> Unit) {
+    var drawn by remember(gigabytes) { mutableIntStateOf(gigabytes) }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Row {
+            Text("Tamanho do cache", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            Text("$drawn GB", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Slider(
+            drawn.toFloat(), { drawn = it.roundToInt() },
+            Modifier.semantics {
+                contentDescription = "Tamanho do cache"
+                stateDescription = "$drawn GB"
+            },
+            valueRange = 1f..CACHE_MOST,
+            onValueChangeFinished = { change(drawn) },
+        )
+    }
 }
 
 /** Where new downloads go. It only shows on a device with an SD card, or while the chosen one is out. */

@@ -17,14 +17,16 @@ A release and a debug build are separate apps, each with its own sign-ins and do
 
 ## Signing in to Spotify
 
-1. Open **Ajustes** (Settings) and, under **Contas** (Accounts), tap **Entrar no Spotify** (Sign in to Spotify).
+Every service is under **Configurações** (Settings) → **Serviços de streaming** (Streaming services), on a card of its own.
+
+1. On the card of Spotify, tap **Entrar** (Sign in).
 2. Approve it in the browser that opens. The app comes back to the front once the sign-in is done.
 
 A Premium account is required. The sign-in happens on Spotify's own page, so Harmonica never sees your password.
 
 ## Signing in to Deezer
 
-1. Open **Ajustes** and, under **Contas**, tap **Entrar no Deezer** (Sign in to Deezer).
+1. On the card of Deezer, tap **Entrar** (Sign in).
 2. Sign in on Deezer's page, which opens inside the app. The line at the top says whose page it is. It closes by itself once you are through.
 3. On a family plan, pick the profile to use.
 
@@ -34,15 +36,15 @@ What you can hear, and in which quality, is up to your Deezer plan.
 
 ## Signing in to YouTube Music
 
-1. Open **Ajustes** and, under **Contas**, tap **Entrar no YouTube Music** (Sign in to YouTube Music).
+1. On the card of YouTube Music, tap **Entrar** (Sign in).
 2. Sign in on Google's page, which opens inside the app and closes by itself once you are through.
 3. If you have several accounts or channels, pick the one to use.
 
-**Usar sem conta** (Use without an account) skips the sign-in. You can search and play, but there is no library and no liking of songs.
+**Usar modo convidado** (Use guest mode) skips the sign-in. You can search and play, but there is no library and no liking of songs.
 
 ## Signing in to Subsonic
 
-1. Open **Ajustes** and, under **Contas**, fill in the server, username and password.
+1. On the card of Subsonic, tap **Adicionar** (Add) and fill in the server, username and password.
 2. On Android 17 and later, allow access to the local network when the system asks. A server at home cannot be reached without it.
 
 Include the protocol and the port in the address, as in `http://192.168.0.10:4533`. Without a protocol, the app uses `http://`. Prefer `https://` for a server exposed to the internet.
@@ -82,11 +84,11 @@ The app follows the network Android is using. On a metered one, such as mobile d
 | YouTube Music | AAC at 256 kbps with Premium, 128 kbps without | The same |
 | Subsonic | The original file | Opus at up to 160 kbps, converted by the server |
 
-To change them, open **Ajustes** and pick another quality under **No Wi-Fi** (On Wi-Fi) or **Em dados móveis** (On mobile data) of each service. The song that is playing loads again where it is. The choices for Deezer do not depend on your plan: one that it does not include plays in the next lower quality it does.
+To change them, open **Configurações** → **Reprodução** (Playback) → **Qualidade de streaming** (Streaming quality) and pick another one under **No Wi-Fi** (On Wi-Fi) or **Em dados móveis** (On mobile data) of each service. The song that is playing loads again where it is. The choices for Deezer do not depend on your plan: one that it does not include plays in the next lower quality it does.
 
 A change of network applies from the next song that loads. The full-screen player shows what is playing under the progress bar.
 
-The Subsonic server has to be able to convert to the format you choose. **Arquivo original** (Original file) asks for no conversion. To treat a Wi-Fi network as metered, change it in that network's settings in Android.
+The Subsonic server has to be able to convert to the format you choose. **Original** asks for no conversion. To treat a Wi-Fi network as metered, change it in that network's settings in Android.
 
 ## Downloads
 
@@ -100,10 +102,11 @@ The app asks before it removes a download, and before it stops an album or playl
 
 Downloads use the Wi-Fi quality of each service and go on while the app is off screen. Android limits that to some hours a day. What is left waits and goes on the next time the app is open. From Android 13 on, no notification shows their progress, since the app does not ask for that permission. See **Baixadas** instead.
 
-Under **Ajustes** → **Downloads**:
+Under **Configurações** → **Reprodução** (Playback) → **Armazenamento** (Storage):
 
 - **Baixar só no Wi-Fi** (Download on Wi-Fi only) is on at first, so downloads wait on mobile data.
-- **Guardar músicas tocadas** (Keep played songs) keeps up to 2 GB of songs that played, so they need not load again. The oldest go first.
+- **Manter faixas tocadas** (Keep played tracks) keeps songs that played, so they need not load again. Turning it off deletes them.
+- **Tamanho do cache** (Cache size) is how much those songs may take, 2 GB at first. The ones played longest ago go first. **Limpar** (Clear) deletes them all and leaves the downloads.
 - **Guardar novos downloads em** (Keep new downloads in) chooses between **Armazenamento interno** (Internal storage) and **Cartão SD** (SD card). It shows on a device with a card in. A change counts for new downloads, and those already there stay where they are and go on playing. While the card is out, its songs need a network to play and downloads meant for it fail.
 - **Remover tudo** (Remove all) deletes the downloads of every account, in both places. Put the card in first, or its songs stay on it.
 
@@ -119,14 +122,14 @@ Tap the microphone at the top of the full-screen player (**Letra**, Lyrics). The
 - Lyrics without times are shown as plain text.
 - The screen stays on while the lyrics are open and the music plays.
 
-The source is named below the last line. Lyrics are looked up on several services, which [receive the song's details](privacy.md#what-leaves-the-device). To do without them, turn off **Ajustes** → **Letras no player** (Lyrics in the player).
+The source is named below the last line. Lyrics are looked up on several services, which [receive the song's details](privacy.md#what-leaves-the-device). To do without them, turn off **Configurações** → **Letras** (Lyrics) → **Mostrar letras** (Show lyrics).
 
 ## Equalizer and sound
 
-**Ajustes** → **Equalizador** (Equalizer) has presets, ten bands, bass and treble. It acts on every service.
+**Configurações** → **Reprodução** (Playback) → **Equalizador** (Equalizer) has presets, ten bands, bass and treble. It acts on every service.
 
 - Moving a band or choosing a preset turns the equalizer on. The switch at the top turns it off and keeps the curve.
-- **Personalizado** (Custom) brings back the last curve you drew.
+- **Personalizada** (Custom) brings back the last curve you drew.
 - **Evitar distorção** (Avoid distortion) lowers peaks that a boost would push over the limit.
 - **Zerar tudo** (Reset all) flattens the bands, bass and treble.
 
