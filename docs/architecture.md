@@ -24,7 +24,7 @@ The files are in `android/app/src/main/kotlin/app/harmonica`.
 | --- | --- |
 | `HarmonicaApp.kt` | Creates `Core` and starts the services when music or a download begins |
 | `Core.kt` | The only door to the core; exposes state as `StateFlow` |
-| `PlaybackService.kt` | Background playback, notification, audio focus and media buttons |
+| `PlaybackService.kt` | Background playback, notification, audio focus, media buttons and control by other apps |
 | `Connection.kt` | Tells the core whether there is a network and whether it is metered |
 | `DownloadService.kt` | Keeps the process alive while songs download |
 | `DownloadsView.kt` | The downloads list, button and storage settings |
@@ -76,12 +76,21 @@ The sound is played by the core, not by Android. `PlaybackService` therefore doe
 
 The position is only sent to the `MediaSession` again when it is more than 1.5 s away from what the system already works out by itself.
 
+**Other apps.** `PlaybackService` is a `MediaBrowserService`, so other apps can find it, connect and control the `MediaSession`. There is nothing to browse: its one root is empty. The session has a state with its actions from the start, also before there is any song.
+
+- **A connection alone starts nothing.** It creates the service without a start, so there is no notification, focus or lock until music plays. `start` holds the last start, and is null while only connections keep the service.
+- **The service may outlive its end.** `stopSelf` does not destroy a service another app is connected to. `rest` therefore gives back the notification, focus and locks itself, and the same instance plays again later.
+- **A new process has the last queue.** The core brings it back, paused, as when the app is opened. Without one, a command to play does nothing.
+- **Android may refuse the start.** From Android 12 on, that happens when neither Harmonica nor the app in control is on screen. The music then plays for as long as the connection keeps the service, without a notification, and pauses when that ends. The service asks for a start again with every change of song or between playing and paused.
+- **Focus comes after the start.** From Android 15 on, an app out of sight only gets it with a foreground service, so `onStartCommand` asks for it.
+
 ## Decisions
 
 - **Covers go through the core.** It has those of downloads at hand without a network, checks addresses and redirects, and reaches HTTP servers on the local network, which Android blocks by default for Kotlin code.
 - **The core changes as little as possible.** What is Harmonica's own lives outside `crates/`, so [updates](upstream.md) come in with few conflicts. The exceptions are listed there.
 - **Only Spotify, Deezer, YouTube Music and Subsonic are offered.** The core carries other services, which join [one at a time](roadmap.md#more-services).
 - **Deezer and YouTube Music sign in inside the app.** The core needs the cookies their pages set, which a browser does not hand over. `SignIn.kt` shows the page in a WebView with its host above it, passes the cookies on and then drops them, so nothing of the sign-in stays there.
+- **Any app may connect to the player.** A patched Waze has another signature than the official one, so there is none to check, and a package name proves little. What a connected app gets is [in the privacy notes](privacy.md#what-other-apps-can-see).
 - **The colors are the logo's, not the system's.** `Theme.kt` spells both schemes out. The splash screen and the window behind the first frame take theirs from `res/values*`, so a change there goes along.
 - **YouTube's tokens come from a hidden page.** YouTube asks for a token before it hands out some streams, and only a real browser engine can make one. The core says when it needs one and what to run, and `Minter.kt` opens a page of YouTube in a WebView that is never on screen. It closes 20 seconds after the last token.
 - **No account is on show for the core.** Its `showAccount` stops the music when it goes from one account straight to another, and here the switch only changes what is on screen. `Core.readSettings` is the one exception: the core tells the quality choices of the account on show alone, so it names each one in turn, always passing through none, which leaves the music playing.

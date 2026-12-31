@@ -24,6 +24,7 @@ Harmonica is an **unofficial** fork of [sonora-core](https://github.com/sonorahq
 - A full-screen player with the queue, shuffle and repeat
 - Spotify's smart shuffle, which mixes suggestions into a playlist
 - Background playback, with controls in the notification and media buttons
+- Control from other apps that connect to Android media players
 - Downloads for offline listening: songs, albums, playlists and liked songs, in the internal storage or on an SD card
 - Lyrics that follow the song line by line, or word by word where a source times them so
 - A ten-band equalizer with presets, bass and treble

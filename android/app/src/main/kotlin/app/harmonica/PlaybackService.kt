@@ -4,7 +4,6 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
-import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -16,15 +15,17 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaMetadata
+import android.media.browse.MediaBrowser
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.net.wifi.WifiManager
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
-import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
+import android.service.media.MediaBrowserService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -42,6 +43,13 @@ private const val NOTIFICATION = 1
 private const val PREVIOUS = "app.harmonica.PREVIOUS"
 private const val TOGGLE = "app.harmonica.TOGGLE"
 private const val NEXT = "app.harmonica.NEXT"
+/** The only thing other apps can browse, and there is nothing in it. */
+private const val ROOT = "root"
+
+private const val ACTIONS = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or
+    PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_STOP or
+    PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS or
+    PlaybackState.ACTION_SEEK_TO
 
 /** How long a paused player keeps its notification and the process alive. */
 private const val PATIENCE_MS = 10 * 60_000L
@@ -56,14 +64,21 @@ val Playback.active: Boolean
  * Keeps the music going while the app is out of sight. It shows the core's player to the system as
  * a media session, which carries the notification, the lock screen and the buttons of headphones.
  * The core plays the sound itself, so audio focus and staying awake are looked after here too.
+ *
+ * Other apps connect to it as a media browser and get the session to control. It may therefore exist
+ * without being started, and outlive [rest] for as long as one of them stays connected.
  */
-class PlaybackService : Service() {
+class PlaybackService : MediaBrowserService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val core by lazy { (application as HarmonicaApp).core }
+    private val app by lazy { application as HarmonicaApp }
+    private val core by lazy { app.core }
     private val audio by lazy { getSystemService(AudioManager::class.java) }
     private lateinit var session: MediaSession
     private lateinit var wake: PowerManager.WakeLock
     private lateinit var wifi: WifiManager.WifiLock
+
+    /** The last start, or null while other apps being connected is all that keeps the service. */
+    private var start: Int? = null
 
     private var shown: Track? = null
     private var art: Bitmap? = null
@@ -98,8 +113,6 @@ class PlaybackService : Service() {
         }
     }
 
-    override fun onBind(intent: Intent?): IBinder? = null
-
     override fun onCreate() {
         super.onCreate()
         getSystemService(NotificationManager::class.java).createNotificationChannel(
@@ -114,6 +127,8 @@ class PlaybackService : Service() {
             setSessionActivity(openApp())
             isActive = true
         }
+        sessionToken = session.sessionToken
+        tellNothing()
         wake = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "harmonica:playback")
             .apply { setReferenceCounted(false) }
@@ -131,8 +146,15 @@ class PlaybackService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        start = startId
+        val playback = core.playback.value
         // The system expects this soon after every start, whatever the start was for.
-        core.playback.value?.let(::notify) ?: stopSelf()
+        notify(playback)
+        when {
+            playback?.track == null -> rest()
+            // Android 15 and later grant the focus out of sight only to a foreground service.
+            playback.active && !hasFocus -> takeFocus()
+        }
         when (intent?.action) {
             PREVIOUS -> core.previous()
             TOGGLE -> toggle()
@@ -142,46 +164,81 @@ class PlaybackService : Service() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        if (core.playback.value?.active != true) stopSelf()
+        if (core.playback.value?.active != true) rest()
     }
 
+    /** Lets every app in: a patched Waze has another signature, so there is none to check for. */
+    override fun onGetRoot(clientPackageName: String, clientUid: Int, rootHints: Bundle?) =
+        BrowserRoot(ROOT, null)
+
+    override fun onLoadChildren(parentId: String, result: Result<MutableList<MediaBrowser.MediaItem>>) =
+        result.sendResult(mutableListOf())
+
     override fun onDestroy() {
+        // Refused a start of its own, it ends with the last connection. Nothing would control the music.
+        if (core.playback.value?.active == true) core.pause()
+        rest()
         scope.cancel()
         unregisterReceiver(unplugged)
-        audio.abandonAudioFocusRequest(focus)
         session.release()
+        super.onDestroy()
+    }
+
+    /**
+     * Gives back all that playing took. The service ends with it unless another app is connected, and
+     * then plays again from here.
+     */
+    private fun rest() {
+        leaving?.cancel()
+        leaving = null
+        wasActive = false
+        resumesOnFocus = false
+        hasFocus = false
+        audio.abandonAudioFocusRequest(focus)
         wake.release()
         wifi.release()
-        super.onDestroy()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        // A start still on its way goes on to its own `onStartCommand`.
+        start?.let(::stopSelf)
+        start = null
     }
 
     private fun show(playback: Playback) {
         val track = playback.track
         if (track == null) {
-            stopSelf()
+            artLoading?.cancel()
+            shown = null
+            art = null
+            tellNothing()
+            rest()
             return
         }
         val active = playback.active
-        val started = active && !wasActive
+        val began = active && !wasActive
         val changed = track != shown || active != wasActive
         wasActive = active
 
         if (track != shown) describe(track, playback)
         tellPosition(playback, force = changed)
-        if (changed) notify(playback)
+        if (changed && start != null) notify(playback)
 
         if (active) {
             leaving?.cancel()
             leaving = null
             wake.acquire()
             wifi.acquire()
-            if (started && !hasFocus) takeFocus()
-        } else if (leaving == null) {
+            // Without a start yet, it is asked for here, and again with every change if refused. The
+            // focus then waits for `onStartCommand`.
+            val starting = start == null && changed && app.startPlayback()
+            if (began && !hasFocus && !starting) takeFocus()
+        } else {
             wake.release()
             wifi.release()
-            leaving = scope.launch {
-                delay(PATIENCE_MS)
-                stopSelf()
+            if (leaving == null && (start != null || hasFocus)) {
+                leaving = scope.launch {
+                    delay(PATIENCE_MS)
+                    rest()
+                }
             }
         }
     }
@@ -230,7 +287,7 @@ class PlaybackService : Service() {
             art = core.covers.load(address, 512) ?: return@launch
             core.playback.value?.let {
                 tellTrack(track, it)
-                notify(it)
+                if (start != null) notify(it)
             }
         }
     }
@@ -244,6 +301,18 @@ class PlaybackService : Service() {
                 .putString(MediaMetadata.METADATA_KEY_ALBUM, track.album)
                 .putLong(MediaMetadata.METADATA_KEY_DURATION, duration.toLong())
                 .apply { art?.let { putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, it) } }
+                .build(),
+        )
+    }
+
+    /** What a session says while there is no song: that it can be told to play. */
+    private fun tellNothing() {
+        toldStatus = null
+        session.setMetadata(null)
+        session.setPlaybackState(
+            PlaybackState.Builder()
+                .setState(PlaybackState.STATE_NONE, 0, 0f)
+                .setActions(ACTIONS)
                 .build(),
         )
     }
@@ -266,19 +335,15 @@ class PlaybackService : Service() {
         session.setPlaybackState(
             PlaybackState.Builder()
                 .setState(state, position, if (playback.status == Status.PLAYING) 1f else 0f, now)
-                .setActions(
-                    PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or
-                        PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_STOP or
-                        PlaybackState.ACTION_SKIP_TO_NEXT or
-                        PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_SEEK_TO,
-                )
+                .setActions(ACTIONS)
                 .build(),
         )
     }
 
-    private fun notify(playback: Playback) {
-        val track = playback.track
-        val middle = when (playback.active) {
+    private fun notify(playback: Playback?) {
+        val track = playback?.track
+        val active = playback?.active == true
+        val middle = when (active) {
             true -> action(R.drawable.ic_pause, R.string.pause, TOGGLE)
             false -> action(R.drawable.ic_play, R.string.play, TOGGLE)
         }
@@ -291,7 +356,7 @@ class PlaybackService : Service() {
             .setContentIntent(openApp())
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setCategory(Notification.CATEGORY_TRANSPORT)
-            .setOngoing(playback.active)
+            .setOngoing(active)
             .addAction(action(R.drawable.ic_previous, R.string.previous, PREVIOUS))
             .addAction(middle)
             .addAction(action(R.drawable.ic_next, R.string.next, NEXT))

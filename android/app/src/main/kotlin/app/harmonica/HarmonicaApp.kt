@@ -23,7 +23,7 @@ class HarmonicaApp : Application() {
         scope.launch(Dispatchers.IO) { core.covers.trim() }
         scope.launch {
             core.playback.map { it?.active == true }.distinctUntilChanged().collect { active ->
-                if (active) startService(PlaybackService::class.java)
+                if (active) startPlayback()
             }
         }
         scope.launch {
@@ -33,12 +33,17 @@ class HarmonicaApp : Application() {
         }
     }
 
-    private fun startService(kind: Class<out Service>) {
-        try {
+    /** Keeps the music going out of sight. Answers whether Android let the service start. */
+    fun startPlayback() = startService(PlaybackService::class.java)
+
+    private fun startService(kind: Class<out Service>): Boolean {
+        return try {
             startForegroundService(Intent(this, kind))
+            true
         } catch (error: IllegalStateException) {
             // Android refuses this to an app out of sight. A service that runs already is not hurt.
-            Log.w("Harmonica", "${kind.simpleName} could not start", error)
+            Log.w("Harmonica", "${kind.simpleName} could not start: ${error.message}")
+            false
         }
     }
 }

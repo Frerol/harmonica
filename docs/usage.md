@@ -73,6 +73,18 @@ A server behind a reverse proxy or a gateway, such as Cloudflare Access, may wan
 - The shuffle button of the full-screen player turns shuffle on and off. For a playlist of Spotify there is a step in between, **Ordem aleatória inteligente** (Smart shuffle), shown by a spark in the icon. The page of such a playlist has a button with the same icon that starts it that way. Smart shuffle mixes songs Spotify suggests in with those of the playlist, and the queue marks them as **Recomendada** (Recommended). The playlist itself does not change. Starting an album, liked songs or anything of another service goes back to plain shuffle.
 - After ten minutes on pause, the app ends its background service and the notification goes away.
 
+## Control from other apps
+
+Apps that look for media players on the device can find Harmonica, show the current song and control it: play, pause, next, previous and seek. If Harmonica is closed, they start it with the queue it had last.
+
+- They cannot browse the library or choose a playlist. Choose the music in Harmonica.
+- With no queue from before, play does nothing until you start music in Harmonica once.
+- When neither app is on screen, Android may not let Harmonica start in the background. The music then plays without a notification, and stops when the other app disconnects. Start it with one of the two on screen to avoid that.
+
+The official Waze only accepts the audio apps on its own list, and Harmonica is not on it.
+
+What this lets other apps see is in the [privacy notes](privacy.md#what-other-apps-can-see).
+
 ## Sound quality and mobile data
 
 The app follows the network Android is using. On a metered one, such as mobile data or a hotspot, it asks for smaller streams. These are the choices it starts with:
@@ -141,7 +153,7 @@ Under **Som** (Sound), **Normalizar o volume** (Normalize volume) brings songs t
 - **No lossless Spotify:** the best quality is Vorbis at 320 kbps. On the desktop, Sonora plays lossless through Soloist, a player by Spotify that does not exist for Android.
 - **Refused Spotify accounts:** Spotify may deny audio keys to some accounts, even Premium ones. The core can play through the official app in that case, but Harmonica does not offer it yet.
 - **One account per service:** only one Spotify account, one Deezer account, one YouTube Music account and one Subsonic server can be added.
-- **Media buttons:** they work only after music has been started once from the app since it was opened.
+- **Media buttons:** they work only after music has been started once since the app was opened, from it or from an app that controls it.
 
 ## Troubleshooting
 

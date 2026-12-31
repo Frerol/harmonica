@@ -32,6 +32,15 @@ The app turns off Android's backup, so that sign-ins are not copied to the cloud
 
 **Sair** (Sign out) in **Configurações** (Settings) → **Serviços de streaming** (Streaming services) deletes that service's sign-in, but not its downloads. **Remover tudo** (Remove all), also in **Configurações**, deletes those of every account. To delete everything, clear the app's data in Android's settings or uninstall it.
 
+## What other apps can see
+
+Any app on the device can connect to Harmonica's player, without a permission and without asking you. Once connected, it can:
+
+- read the title, artist, album, cover, duration and position of the current song;
+- play, pause, skip and seek, also when Harmonica is closed, which starts it.
+
+It cannot see the library, the queue, the accounts or any sign-in.
+
 ## Permissions
 
 | Permission | Purpose |
