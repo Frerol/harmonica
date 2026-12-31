@@ -61,7 +61,7 @@ A server behind a reverse proxy or a gateway, such as Cloudflare Access, may wan
 ## Listening
 
 - Playlists pinned in Spotify's own app come first in **Playlists**, with a pin beside the owner. The one played last in Harmonica leads, and those not played here yet follow, the latest pin first. Plays in other apps do not count. Pull the list down to read new pins. Pinning itself is done in Spotify's app.
-- Once you are signed in to more than one service, **Biblioteca** (Library) and **Busca** (Search) show them together. An icon on each item says where it is from. The button at the top shows the icon of the service on show, or **Todos** (All). Tap it to choose another one, and the app remembers the last choice. Changing it does not stop the music.
+- Once you are signed in to more than one service, **Biblioteca** (Library) and **Busca** (Search) show them together. An icon on each item says where it is from. The button at the top shows the icon of the service on show, or a disc that reads **ALL** when it is every one of them, **Todos** (All) in the menu. Tap it to choose another one, and the app remembers the last choice. Changing it does not stop the music.
 - With **Todos** chosen, the library is sorted by name, with the pinned playlists first. With one service chosen, it keeps the order of that service.
 - The search takes from the results of each service in turn. If one cannot be searched, a line says so and the results of the others show all the same.
 - A list with songs of several services plays as one queue, each song from its own service. What more than one has shows up once for each.

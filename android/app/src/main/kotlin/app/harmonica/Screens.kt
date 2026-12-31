@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -97,7 +96,10 @@ fun Playlist.page() = Page(PageKind.PLAYLIST, provider, id, name)
 fun ArtistCard.page() = Page(PageKind.ARTIST, provider, id, name)
 
 /** The side of the icon of a service. The submarine is wide and low, so it takes more room to look as large. */
-private fun markSide(slug: String) = if (slug == SUBSONIC) 36.dp else 28.dp
+private fun markSide(slug: String?) = if (slug == SUBSONIC) 36.dp else 28.dp
+
+/** The icon of the service `slug`, or the one of every service at once. */
+private fun markOf(slug: String?) = slug?.serviceIcon ?: R.drawable.ic_all
 
 /** Names what is on show, every account or one of them, and opens a menu to change it. */
 @Composable
@@ -109,26 +111,17 @@ private fun AccountSwitch(core: Core, view: View) {
     val colors = MaterialTheme.colorScheme
     Box {
         Box(
-            Modifier.height(48.dp).widthIn(min = 48.dp).clip(CircleShape)
+            Modifier.size(48.dp).clip(CircleShape)
                 .background(colors.secondaryContainer)
                 .clickable(onClickLabel = "Trocar de serviço", role = Role.DropdownList) { menu = true },
             contentAlignment = Alignment.Center,
         ) {
-            if (chosen == null) {
-                Text(
-                    "Todos",
-                    Modifier.padding(horizontal = 16.dp),
-                    color = colors.onSecondaryContainer,
-                    style = MaterialTheme.typography.labelLarge,
-                )
-            } else {
-                Glyph(
-                    chosen.slug.serviceIcon,
-                    chosen.service,
-                    Modifier.size(markSide(chosen.slug)),
-                    colors.onSecondaryContainer,
-                )
-            }
+            Glyph(
+                markOf(chosen?.slug),
+                chosen?.service ?: "Todos",
+                Modifier.size(markSide(chosen?.slug)),
+                colors.onSecondaryContainer,
+            )
         }
         DropdownMenu(menu, { menu = false }) {
             AccountItem("Todos", null, chosen == null) {
@@ -145,7 +138,7 @@ private fun AccountSwitch(core: Core, view: View) {
     }
 }
 
-/** A choice of [AccountSwitch], with the icon of the service `slug` when it is one. */
+/** A choice of [AccountSwitch], with the icon of the service `slug`, or of all of them. */
 @Composable
 private fun AccountItem(name: String, slug: String?, chosen: Boolean, choose: () -> Unit) {
     val color = if (chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
@@ -153,8 +146,10 @@ private fun AccountItem(name: String, slug: String?, chosen: Boolean, choose: ()
         text = { Text(name, color = color) },
         onClick = choose,
         modifier = Modifier.semantics { selected = chosen },
-        leadingIcon = slug?.let {
-            { Box(Modifier.size(36.dp), Alignment.Center) { Glyph(it.serviceIcon, null, Modifier.size(markSide(it) * 0.75f), color) } }
+        leadingIcon = {
+            Box(Modifier.size(36.dp), Alignment.Center) {
+                Glyph(markOf(slug), null, Modifier.size(markSide(slug) * 0.75f), color)
+            }
         },
     )
 }
