@@ -33,8 +33,8 @@ android {
         applicationId = "app.harmonica"
         minSdk = 26
         targetSdk = 37
-        versionCode = 6
-        versionName = "0.5.0-alpha"
+        versionCode = 7
+        versionName = "0.5.1-alpha"
         ndk { abiFilters += "arm64-v8a" }
     }
 
