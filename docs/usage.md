@@ -77,8 +77,9 @@ A server behind a reverse proxy or a gateway, such as Cloudflare Access, may wan
 
 Apps that look for media players on the device can find Harmonica, show the current song and control it: play, pause, next, previous and seek. If Harmonica is closed, they start it with the queue it had last.
 
-- They cannot browse the library or choose a playlist. Choose the music in Harmonica.
-- With no queue from before, play does nothing until you start music in Harmonica once.
+- Waze, once modified to accept any audio app, also lists your playlists: a group for each service, with **Músicas curtidas** (Liked songs) first. A tap plays the whole list, shuffled if shuffle is on. This needs Android 9 or later.
+- Other apps cannot browse the library. Choose the music in Harmonica.
+- With no queue from before, play does nothing until you start music once.
 - When neither app is on screen, Android may not let Harmonica start in the background. The music then plays without a notification, and stops when the other app disconnects. Start it with one of the two on screen to avoid that.
 
 The official Waze only accepts the audio apps on its own list, and Harmonica is not on it.

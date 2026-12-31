@@ -26,12 +26,17 @@ import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.service.media.MediaBrowserService
+import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.sonorahq.sonora.core.Playback
 import org.sonorahq.sonora.core.Status
@@ -43,13 +48,15 @@ private const val NOTIFICATION = 1
 private const val PREVIOUS = "app.harmonica.PREVIOUS"
 private const val TOGGLE = "app.harmonica.TOGGLE"
 private const val NEXT = "app.harmonica.NEXT"
-/** The only thing other apps can browse, and there is nothing in it. */
-private const val ROOT = "root"
+/** The root of apps that may only control the player. There is nothing in it. */
+private const val EMPTY = "empty"
+/** The apps that may read the names of the playlists. Android checks that a name is the caller's own. */
+private val browsers = setOf("com.waze")
 
 private const val ACTIONS = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or
     PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_STOP or
     PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS or
-    PlaybackState.ACTION_SEEK_TO
+    PlaybackState.ACTION_SEEK_TO or PlaybackState.ACTION_PLAY_FROM_MEDIA_ID
 
 /** How long a paused player keeps its notification and the process alive. */
 private const val PATIENCE_MS = 10 * 60_000L
@@ -72,6 +79,7 @@ class PlaybackService : MediaBrowserService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val app by lazy { application as HarmonicaApp }
     private val core by lazy { app.core }
+    private val shelves by lazy { Shelves(this, core) }
     private val audio by lazy { getSystemService(AudioManager::class.java) }
     private lateinit var session: MediaSession
     private lateinit var wake: PowerManager.WakeLock
@@ -143,6 +151,7 @@ class PlaybackService : MediaBrowserService() {
             registerReceiver(unplugged, noisy)
         }
         scope.launch { core.playback.collect { it?.let(::show) } }
+        watchShelves()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -167,12 +176,48 @@ class PlaybackService : MediaBrowserService() {
         if (core.playback.value?.active != true) rest()
     }
 
-    /** Lets every app in: a patched Waze has another signature, so there is none to check for. */
+    /**
+     * Lets every app in to control the player, and only some to browse. The signature is no help: a
+     * patched Waze has another one than the official.
+     */
     override fun onGetRoot(clientPackageName: String, clientUid: Int, rootHints: Bundle?) =
-        BrowserRoot(ROOT, null)
+        BrowserRoot(if (clientPackageName in browsers) Place.Root.text else EMPTY, null)
 
-    override fun onLoadChildren(parentId: String, result: Result<MutableList<MediaBrowser.MediaItem>>) =
-        result.sendResult(mutableListOf())
+    override fun onLoadChildren(parentId: String, result: Result<MutableList<MediaBrowser.MediaItem>>) {
+        // An app can ask for any place, whatever root it was given. Before Android 9 nobody tells which.
+        val allowed = Build.VERSION.SDK_INT >= 28 && currentBrowserInfo.packageName in browsers
+        val place = Place.of(parentId)
+        if (!allowed || place == null) return result.sendResult(mutableListOf())
+        result.detach()
+        scope.launch {
+            val items = try {
+                shelves.at(place)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w("Harmonica", "a list for another app did not load: ${error.javaClass.simpleName}")
+                emptyList()
+            }
+            result.sendResult(items.toMutableList())
+        }
+    }
+
+    /** Has connected apps read again what changes in the accounts and their playlists. */
+    private fun watchShelves() {
+        scope.launch {
+            core.accounts.map { accounts -> accounts.map { it.slug } }.distinctUntilChanged().drop(1)
+                .collect { notifyChildrenChanged(Place.Root.text) }
+        }
+        scope.launch {
+            var told = core.libraries.value.mapValues { it.value.playlists }
+            core.libraries.collect { libraries ->
+                val now = libraries.mapValues { it.value.playlists }
+                val changed = now.filter { (slug, rows) -> rows != told[slug].orEmpty() }.keys
+                told = now
+                changed.forEach { notifyChildrenChanged(Place.Service(it).text) }
+            }
+        }
+    }
 
     override fun onDestroy() {
         // Refused a start of its own, it ends with the last connection. Nothing would control the music.
@@ -408,5 +453,11 @@ class PlaybackService : MediaBrowserService() {
         override fun onSkipToNext() = core.next()
         override fun onSkipToPrevious() = core.previous()
         override fun onSeekTo(pos: Long) = core.seek(pos)
+
+        override fun onPlayFromMediaId(mediaId: String?, extras: Bundle?) {
+            val place = Place.of(mediaId) ?: return
+            resumesOnFocus = false
+            scope.launch { shelves.play(place) }
+        }
     }
 }

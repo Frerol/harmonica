@@ -37,9 +37,12 @@ The app turns off Android's backup, so that sign-ins are not copied to the cloud
 Any app on the device can connect to Harmonica's player, without a permission and without asking you. Once connected, it can:
 
 - read the title, artist, album, cover, duration and position of the current song;
-- play, pause, skip and seek, also when Harmonica is closed, which starts it.
+- play, pause, skip and seek, also when Harmonica is closed, which starts it;
+- start a playlist whose exact id it already knows.
 
 It cannot see the library, the queue, the accounts or any sign-in.
+
+Waze can also read which services you are signed in to, and the names, owners and covers of your playlists. On a device without Waze, an app that uses Waze's package name could read them too.
 
 ## Permissions
 
