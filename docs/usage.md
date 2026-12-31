@@ -32,6 +32,14 @@ Use your email and password. Google does not allow its sign-in in pages shown in
 
 What you can hear, and in which quality, is up to your Deezer plan.
 
+## Signing in to YouTube Music
+
+1. Open **Ajustes** and, under **Contas**, tap **Entrar no YouTube Music** (Sign in to YouTube Music).
+2. Sign in on Google's page, which opens inside the app and closes by itself once you are through.
+3. If you have several accounts or channels, pick the one to use.
+
+**Usar sem conta** (Use without an account) skips the sign-in. You can search and play, but there is no library and no liking of songs.
+
 ## Signing in to Subsonic
 
 1. Open **Ajustes** and, under **Contas**, fill in the server, username and password.
@@ -71,6 +79,7 @@ The app follows the network Android is using. On a metered one, such as mobile d
 | --- | --- | --- |
 | Spotify | Vorbis at 320 kbps | Vorbis at 160 kbps |
 | Deezer | The best your plan has, up to FLAC at 24 bits | MP3 at 320 kbps, or the best your plan has below it |
+| YouTube Music | AAC at 256 kbps with Premium, 128 kbps without | The same |
 | Subsonic | The original file | Opus at up to 160 kbps, converted by the server |
 
 To change them, open **Ajustes** and pick another quality under **No Wi-Fi** (On Wi-Fi) or **Em dados móveis** (On mobile data) of each service. The song that is playing loads again where it is. The choices for Deezer do not depend on your plan: one that it does not include plays in the next lower quality it does.
@@ -128,7 +137,7 @@ Under **Som** (Sound), **Normalizar o volume** (Normalize volume) brings songs t
 - **Little tested:** the app has been tried on one tablet with Android 17 and one phone with Android 13. Other devices, other versions of Android and mobile data have not been tried for real.
 - **No lossless Spotify:** the best quality is Vorbis at 320 kbps. On the desktop, Sonora plays lossless through Soloist, a player by Spotify that does not exist for Android.
 - **Refused Spotify accounts:** Spotify may deny audio keys to some accounts, even Premium ones. The core can play through the official app in that case, but Harmonica does not offer it yet.
-- **One account per service:** only one Spotify account, one Deezer account and one Subsonic server can be added.
+- **One account per service:** only one Spotify account, one Deezer account, one YouTube Music account and one Subsonic server can be added.
 - **Media buttons:** they work only after music has been started once from the app since it was opened.
 
 ## Troubleshooting

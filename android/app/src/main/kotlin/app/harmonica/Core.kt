@@ -83,6 +83,7 @@ import java.util.concurrent.ConcurrentHashMap
 const val SPOTIFY = "spotify"
 const val SUBSONIC = "subsonic"
 const val DEEZER = "deezer"
+const val YOUTUBE = "youtube"
 
 /** What the core says when a server with headers of its own redirects to another host. */
 private const val LEFT_SERVER = "redirect leaves the server"
@@ -291,6 +292,7 @@ class Core(private val context: Context) {
         _sound.value = Sound(lyrics = sonora.lyricsPreferences().on)
         Connection(context.applicationContext, sonora::setNetwork)
         watchDownloads()
+        Minter(context.applicationContext, sonora).start(scope)
         refreshAccounts()
         sonora.watchLibrary(object : LibraryListener {
             override fun changed(provider: String) = readLibrary(provider)
@@ -437,6 +439,11 @@ class Core(private val context: Context) {
     /** Signs in to Deezer on its own page, which [question] then holds. */
     fun signInToDeezer() = signIn(DEEZER, SignInRequest.Secret, open = {}, done = {})
 
+    /** Signs in to YouTube Music on Google's page, or goes there without an account as a `guest`. */
+    fun signInToYouTube(guest: Boolean) = signIn(
+        YOUTUBE, if (guest) SignInRequest.Anonymous else SignInRequest.Secret, open = {}, done = {},
+    )
+
     /** Answers the [question] of the sign-in under way. */
     fun answerSignIn(answer: String) {
         val slug = _signingIn.value ?: return
@@ -489,7 +496,7 @@ class Core(private val context: Context) {
                     is SignInPrompt.Url -> open(prompt.url)
                     is SignInPrompt.Window -> open(prompt.url)
                     is SignInPrompt.Secret -> _question.value = page?.let(Question::Web)
-                    is SignInPrompt.Accounts -> _question.value = Question.Profile(prompt.choices)
+                    is SignInPrompt.Accounts -> _question.value = Question.Pick(prompt.kind, prompt.choices)
                     else -> Log.w(TAG, "unexpected sign-in prompt for $slug")
                 }
             }
@@ -602,6 +609,10 @@ class Core(private val context: Context) {
         _libraries.update { it + (slug to change(it[slug] ?: Library())) }
 
     fun setLiked(track: Track, liked: Boolean) {
+        if (_accounts.value.any { it.slug == track.provider && !it.authenticated }) {
+            _messages.tryEmit("Para curtir, entre com uma conta.")
+            return
+        }
         fun mark(on: Boolean) = amend(track.provider) {
             it.copy(liked = if (on) it.liked + track.id else it.liked - track.id)
         }

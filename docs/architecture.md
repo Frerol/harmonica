@@ -35,6 +35,7 @@ The files are in `android/app/src/main/kotlin/app/harmonica`.
 | `Theme.kt` | The colors and the logo |
 | `Screens.kt` | Library, search, detail pages and the accounts section |
 | `SignIn.kt` | Sign-in pages of services shown in the app, and the choice of a profile |
+| `Minter.kt` | The hidden page that makes the tokens YouTube asks for |
 | `Settings.kt` | Settings and the equalizer |
 | `Player.kt` | Mini player, full-screen player and queue |
 | `LyricsView.kt` | The lyrics and how they follow the song |
@@ -79,7 +80,8 @@ The position is only sent to the `MediaSession` again when it is more than 1.5 s
 
 - **Covers go through the core.** It has those of downloads at hand without a network, checks addresses and redirects, and reaches HTTP servers on the local network, which Android blocks by default for Kotlin code.
 - **The core changes as little as possible.** What is Harmonica's own lives outside `crates/`, so [updates](upstream.md) come in with few conflicts. The exceptions are listed there.
-- **Only Spotify, Deezer and Subsonic are offered.** The core carries other services, which join [one at a time](roadmap.md#more-services).
-- **Deezer signs in inside the app.** The core needs the cookie that page sets, which a browser does not hand over. `SignIn.kt` shows the page in a WebView with its host above it, passes the cookies on and then drops them, so nothing of the sign-in stays there.
+- **Only Spotify, Deezer, YouTube Music and Subsonic are offered.** The core carries other services, which join [one at a time](roadmap.md#more-services).
+- **Deezer and YouTube Music sign in inside the app.** The core needs the cookies their pages set, which a browser does not hand over. `SignIn.kt` shows the page in a WebView with its host above it, passes the cookies on and then drops them, so nothing of the sign-in stays there.
 - **The colors are the logo's, not the system's.** `Theme.kt` spells both schemes out. The splash screen and the window behind the first frame take theirs from `res/values*`, so a change there goes along.
+- **YouTube's tokens come from a hidden page.** YouTube asks for a token before it hands out some streams, and only a real browser engine can make one. The core says when it needs one and what to run, and `Minter.kt` opens a page of YouTube in a WebView that is never on screen. It closes 20 seconds after the last token.
 - **No account is on show for the core.** Its `showAccount` stops the music when it goes from one account straight to another, and here the switch only changes what is on screen. `Core.readSettings` is the one exception: the core tells the quality choices of the account on show alone, so it names each one in turn, always passing through none, which leaves the music playing.

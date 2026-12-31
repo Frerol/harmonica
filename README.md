@@ -5,9 +5,9 @@
   <img src="brand/svg/harmonica-horizontal-fundo-claro.svg" alt="The Harmonica logo" height="96">
 </picture>
 
-A music player for Android that brings **Spotify**, **Deezer** and your own **Subsonic server** (Navidrome and compatible ones) together in one app, for tablets and phones.
+A music player for Android that brings **Spotify**, **Deezer**, **YouTube Music** and your own **Subsonic server** (Navidrome and compatible ones) together in one app, for tablets and phones.
 
-Harmonica is an **unofficial** fork of [sonora-core](https://github.com/sonorahq/sonora-core), the Rust core of [Sonora](https://github.com/sonorahq/sonora). The core handles the services, the queue and the sound. The Android interface, written in Kotlin and Jetpack Compose, is this project's own. It is not maintained or endorsed by the Sonora team, Spotify, Deezer or Subsonic.
+Harmonica is an **unofficial** fork of [sonora-core](https://github.com/sonorahq/sonora-core), the Rust core of [Sonora](https://github.com/sonorahq/sonora). The core handles the services, the queue and the sound. The Android interface, written in Kotlin and Jetpack Compose, is this project's own. It is not maintained or endorsed by the Sonora team, Spotify, Deezer, YouTube or Subsonic.
 
 > [!WARNING]
 > **This is an alpha.** Things may break or change without notice, and an update may ask you to sign in or download your music again.
@@ -16,7 +16,7 @@ Harmonica is an **unofficial** fork of [sonora-core](https://github.com/sonorahq
 
 ## What works
 
-- Signing in to Spotify, to Deezer and to a Subsonic server, with all accounts open at once
+- Signing in to Spotify, to Deezer, to YouTube Music and to a Subsonic server, with all accounts open at once
 - Custom headers for a Subsonic server behind a proxy that asks for them
 - One library of playlists, songs, albums and artists for all services, or for one of them
 - Search across songs, albums, artists and playlists of all services at once
@@ -39,6 +39,7 @@ Sonora does much more on the desktop: a home page, playlist editing, radio, scro
 - Android 8.0 or later on an arm64 device
 - For Spotify, a **Premium** account
 - For Deezer, an account with an email and password
+- For YouTube Music, a Google account, or none to only search and play
 - For Subsonic, a server the device can reach
 
 ## Documentation
@@ -57,7 +58,7 @@ Sonora does much more on the desktop: a home page, playlist editing, radio, scro
 
 Harmonica plays what your account already entitles you to hear. Like Sonora, it is not a tool for getting around subscriptions or for extracting, converting or distributing protected content, and features to that end will not be accepted.
 
-Spotify and Deezer are reached through unofficial clients. They may stop working at any time and may be against the services' terms. Use them at your own risk.
+Spotify, Deezer and YouTube Music are reached through unofficial clients. They may stop working at any time and may be against the services' terms. Use them at your own risk.
 
 ## License and credits
 
@@ -67,4 +68,4 @@ Released under the [GNU General Public License v3.0 or later](COPYING), like Son
 - [Lucide](https://lucide.dev): most of the icons ([license](android/licenses/lucide.txt))
 - [Simple Icons](https://simpleicons.org) and Sonora: the marks of the services ([notes](android/licenses/services.txt))
 
-Spotify, Deezer, Subsonic and Navidrome are trademarks or projects of their respective owners.
+Spotify, Deezer, YouTube Music, Subsonic and Navidrome are trademarks or projects of their respective owners.

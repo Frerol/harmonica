@@ -39,19 +39,23 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import org.sonorahq.sonora.core.AccountChoice
+import org.sonorahq.sonora.core.AccountKind
 import org.sonorahq.sonora.core.WebSignIn
 import kotlin.coroutines.resume
 
 /** How often the cookies are looked at while a sign-in page is open, in milliseconds. */
 private const val COOKIE_LOOK = 500L
 
+/** How many looks the page gets to land once the listener is through, since cookies still come in until then. */
+private const val LANDING_LOOKS = 10
+
 /** What a sign-in under way waits for the listener to do. */
 sealed interface Question {
     /** To sign in on a page of the service. */
     data class Web(val page: WebSignIn) : Question
 
-    /** To pick one of the profiles of the account. */
-    data class Profile(val choices: List<AccountChoice>) : Question
+    /** To pick one of several accounts, or of the profiles in one. */
+    data class Pick(val kind: AccountKind, val choices: List<AccountChoice>) : Question
 }
 
 /** Whether pages can be shown inside the app, which takes a component some devices go without. */
@@ -72,7 +76,7 @@ fun SignInQuestion(core: Core) {
     val question by core.question.collectAsState()
     when (val asked = question) {
         is Question.Web -> SignInPage(asked.page, core::answerSignIn, core::cancelSignIn)
-        is Question.Profile -> ProfileDialog(asked.choices, core::answerSignIn, core::cancelSignIn)
+        is Question.Pick -> PickDialog(asked, core::answerSignIn, core::cancelSignIn)
         null -> Unit
     }
 }
@@ -92,10 +96,10 @@ private fun SignInPage(page: WebSignIn, answer: (String) -> Unit, cancel: () -> 
     var host by remember { mutableStateOf(page.url.toUri().host.orEmpty()) }
     var loading by remember { mutableStateOf(true) }
     LaunchedEffect(page) {
-        while (true) {
-            proof(page)?.let { return@LaunchedEffect answer(it) }
-            delay(COOKIE_LOOK)
-        }
+        while (proof(page) == null) delay(COOKIE_LOOK)
+        var looks = 0
+        while ((host != page.landing || loading) && looks++ < LANDING_LOOKS) delay(COOKIE_LOOK)
+        proof(page)?.let(answer)
     }
     BackHandler { web?.takeIf { it.canGoBack() }?.goBack() ?: cancel() }
     Surface(Modifier.fillMaxSize()) {
@@ -150,17 +154,17 @@ private fun SignInPage(page: WebSignIn, answer: (String) -> Unit, cancel: () -> 
 }
 
 @Composable
-private fun ProfileDialog(
-    choices: List<AccountChoice>,
+private fun PickDialog(
+    asked: Question.Pick,
     answer: (String) -> Unit,
     cancel: () -> Unit,
 ) = AlertDialog(
     onDismissRequest = cancel,
     confirmButton = { TextButton(cancel) { Text("Cancelar") } },
-    title = { Text("Qual perfil usar?") },
+    title = { Text(if (asked.kind == AccountKind.PROFILE) "Qual perfil usar?" else "Qual conta usar?") },
     text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            for (choice in choices) {
+            for (choice in asked.choices) {
                 SettingRow(
                     choice.name,
                     choice.detail.orEmpty(),

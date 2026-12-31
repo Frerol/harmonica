@@ -76,6 +76,8 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.activity:activity-compose:1.13.1")
     implementation("androidx.browser:browser:1.10.0")
+    // Runs a script ahead of those of a page.
+    implementation("androidx.webkit:webkit:1.18.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     // UniFFI's Kotlin calls the core through JNA.
     implementation("net.java.dev.jna:jna:5.19.1@aar")

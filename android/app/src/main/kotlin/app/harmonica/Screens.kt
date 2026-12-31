@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -564,7 +565,8 @@ fun AccountsSection(
                 Column(Modifier.weight(1f)) {
                     Text(account.service, style = MaterialTheme.typography.titleMedium)
                     val state = if (account.away && !account.opening) " · sem conexão" else ""
-                    Text(account.name + state, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val name = if (account.authenticated) account.name else "Sem conta"
+                    Text(name + state, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 OutlinedButton({ core.signOut(account.slug) }) { Text("Sair") }
             }
@@ -574,6 +576,16 @@ fun AccountsSection(
         }
         if (accounts.none { it.kind == DEEZER }) {
             Button(core::signInToDeezer, enabled = signingIn == null) { Text("Entrar no Deezer") }
+        }
+        if (accounts.none { it.kind == YOUTUBE }) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button({ core.signInToYouTube(guest = false) }, enabled = signingIn == null) {
+                    Text("Entrar no YouTube Music")
+                }
+                TextButton({ core.signInToYouTube(guest = true) }, enabled = signingIn == null) {
+                    Text("Usar sem conta")
+                }
+            }
         }
         if (accounts.none { it.kind == SUBSONIC }) {
             SubsonicForm(core, enabled = signingIn == null, onSubmit = signInToSubsonic)

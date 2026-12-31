@@ -103,6 +103,7 @@ val String.serviceIcon
     @DrawableRes get() = when (this) {
         SPOTIFY -> R.drawable.ic_spotify
         DEEZER -> R.drawable.ic_deezer
+        YOUTUBE -> R.drawable.ic_youtube
         else -> R.drawable.ic_subsonic
     }
 
@@ -113,6 +114,7 @@ fun ServiceMark(slug: String, alpha: Float = 1f) = Glyph(
     when (slug) {
         SPOTIFY -> "Do Spotify"
         DEEZER -> "Do Deezer"
+        YOUTUBE -> "Do YouTube Music"
         else -> "Do Subsonic"
     },
     // The submarine is wide and low, so it takes more room to look as large.
