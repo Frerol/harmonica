@@ -328,6 +328,8 @@ fn scan_running(
     scanned.albums = group_albums(&parsed, &looks);
     scanned.artists = group_artists(&parsed, &scanned.portraits, &scanned.albums);
     scanned.tracks = parsed.into_iter().map(|tagged| tagged.track).collect();
+    // The collect reuses the rows it came from, which are far larger than a track.
+    scanned.tracks.shrink_to_fit();
     music::share_text(&mut scanned.tracks);
     if !progress.live() {
         return Scanned::default();
@@ -1683,7 +1685,7 @@ pub(super) mod tests {
         let mut edited = super::super::tags::read(&track).unwrap();
         edited.title = "New".to_owned();
         super::super::tags::rewrite(&track, true, |path| {
-            super::super::tags::write(path, &edited)
+            super::super::tags::write(path, &edited, &music::features::CoverChange::Keep)
         })
         .unwrap();
         index.forget(std::slice::from_ref(&track));

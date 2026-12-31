@@ -1224,7 +1224,8 @@ async fn shuffle_mixes_what_is_ahead_and_unshuffling_restores_the_order() {
     rig.album(&ids, 3).send(Command::Shuffle(true));
     assert_eq!(rig.current(), "s03");
     assert_ne!(rig.upcoming(), ids[4..].join(" "));
-    assert_eq!(rig.deck.order.upcoming().len(), 39);
+    // the songs before the one it started with are history, which shuffle leaves alone
+    assert_eq!(rig.deck.order.upcoming().len(), 36);
     rig.send(Command::Shuffle(false));
     assert_eq!(
         (rig.current(), rig.upcoming()),
@@ -1339,22 +1340,21 @@ async fn a_list_of_two_accounts_plays_each_song_from_its_own() {
     let mut songs: Vec<_> = far.iter().map(|id| ("two".into(), song(id))).collect();
     songs.push(("one".into(), song("t0")));
     songs.push(("one".into(), song("a")));
-    rig.send(Command::Shuffle(false));
     rig.send(Command::PlayMixed {
         songs,
         index: Some(601),
-        shuffled: false,
+        shuffled: true,
         origin: None,
     });
-    rig.send(Command::Shuffle(true));
     let of_two = |rig: &Rig| {
         let uids = rig.deck.order.upcoming_uids();
         uids.filter(|uid| rig.deck.owner(uid) == "two").count()
     };
     assert_eq!((rig.deck.order.upcoming().len(), of_two(&rig)), (601, 600));
-    // those of an account that signed out do not come back with a shuffle
-    rig.send(Command::Forget("two".into()));
+    // those of an account that signed out do not come back with a shuffle, not even the ones that
+    // turning it off passed over
     rig.send(Command::Shuffle(false));
+    rig.send(Command::Forget("two".into()));
     rig.send(Command::Shuffle(true));
     assert_eq!((rig.current(), rig.upcoming()), ("a".into(), "t0".into()));
     rig.sign_in("two", Features::default());

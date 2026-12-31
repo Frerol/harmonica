@@ -1,5 +1,5 @@
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::{Duration, UNIX_EPOCH};
 
 use anyhow::{Result, anyhow};
@@ -10,7 +10,8 @@ use music::Features;
 use music::features::SongPages;
 use music::{
     Album, AlbumCatalogue, AlbumDetail, Artist, ArtistCatalogue, ArtistProfile, Credit,
-    GenreDetail, ItemId, MediaKind, MusicApi, Playlist, PlaylistDetail, PlaylistPreview, Track,
+    GenreDetail, ItemId, MediaKind, MusicApi, Playlist, PlaylistDetail, PlaylistPreview,
+    SavedArtist, Track,
 };
 use tokio::sync::mpsc;
 
@@ -44,6 +45,10 @@ trait CatalogBackend: Send + Sync {
     }
 
     async fn artist(&self, id: &str) -> Result<Artist>;
+
+    async fn similar_artists(&self, _id: &str) -> Result<Vec<SavedArtist>> {
+        Ok(Vec::new())
+    }
 
     async fn artist_catalogue(&self, _id: &str, _known: &[Track]) -> Result<ArtistCatalogue> {
         Ok(ArtistCatalogue::default())
@@ -118,6 +123,9 @@ impl CatalogBackend for ApiBackend {
 
     async fn artist(&self, id: &str) -> Result<Artist> {
         self.0.artist(id).await
+    }
+    async fn similar_artists(&self, id: &str) -> Result<Vec<SavedArtist>> {
+        self.0.similar_artists(id).await
     }
     async fn artist_catalogue(&self, id: &str, known: &[Track]) -> Result<ArtistCatalogue> {
         self.0.artist_catalogue(id, known).await
@@ -201,8 +209,14 @@ impl CatalogBackend for ApiBackend {
 }
 
 /// The latest answers of one kind. Several callers asking for the same id share one read, and the
-/// answer asked for longest ago makes room for a new one.
+/// answer asked for longest ago makes room for a new one. An empty cache takes no memory beyond this
+/// struct, since the queues behind it are made for the first read.
 pub struct CatalogCache<T> {
+    capacity: usize,
+    answers: OnceLock<Answers<T>>,
+}
+
+struct Answers<T> {
     cache: Cache<String, Arc<T>>,
     ready: SyncCache<String, Weak<T>>,
 }
@@ -210,23 +224,31 @@ pub struct CatalogCache<T> {
 impl<T: Send + Sync + 'static> CatalogCache<T> {
     pub fn new(capacity: usize) -> Self {
         Self {
+            capacity,
+            answers: OnceLock::new(),
+        }
+    }
+
+    fn answers(&self) -> &Answers<T> {
+        self.answers.get_or_init(|| Answers {
             cache: Cache::builder()
-                .max_capacity(capacity as u64)
+                .max_capacity(self.capacity as u64)
                 .eviction_policy(EvictionPolicy::lru())
                 .build(),
             ready: SyncCache::builder()
-                .max_capacity(capacity as u64)
+                .max_capacity(self.capacity as u64)
                 .eviction_policy(EvictionPolicy::lru())
                 .build(),
-        }
+        })
     }
 
     /// The answer for `id` when somebody still holds it or the cache does, without reading.
     pub fn peek(&self, id: &str) -> Option<Arc<T>> {
-        match self.ready.get(id).and_then(|value| value.upgrade()) {
+        let ready = &self.answers.get()?.ready;
+        match ready.get(id).and_then(|value| value.upgrade()) {
             Some(value) => Some(value),
             None => {
-                self.ready.invalidate(id);
+                ready.invalidate(id);
                 None
             }
         }
@@ -237,18 +259,21 @@ impl<T: Send + Sync + 'static> CatalogCache<T> {
     where
         F: Future<Output = Result<T>>,
     {
-        let value = self
-            .cache
+        let Answers { cache, ready } = self.answers();
+        let value = cache
             .try_get_with(id.to_owned(), async { load.await.map(Arc::new) })
             .await
             .map_err(|error| anyhow!("{error:#}"))?;
-        self.ready.insert(id.to_owned(), Arc::downgrade(&value));
+        ready.insert(id.to_owned(), Arc::downgrade(&value));
         Ok(value)
     }
 
     pub async fn invalidate(&self, id: &str) {
-        self.ready.invalidate(id);
-        self.cache.invalidate(id).await;
+        let Some(Answers { cache, ready }) = self.answers.get() else {
+            return;
+        };
+        ready.invalidate(id);
+        cache.invalidate(id).await;
     }
 }
 
@@ -285,6 +310,7 @@ pub struct CatalogSource {
     backend: Arc<dyn CatalogBackend>,
     artists: CatalogCache<Artist>,
     catalogues: CatalogCache<ArtistCatalogue>,
+    similar_artists: CatalogCache<Vec<SavedArtist>>,
     artist_songs: CatalogCache<Vec<Track>>,
     artist_profiles: CatalogCache<ArtistProfile>,
     albums: CatalogCache<AlbumDetail>,
@@ -344,6 +370,7 @@ impl CatalogSource {
             backend,
             artists: CatalogCache::new(ARTISTS),
             catalogues: CatalogCache::new(ARTISTS),
+            similar_artists: CatalogCache::new(ARTISTS),
             artist_songs: CatalogCache::new(ARTIST_SONGS),
             artist_profiles: CatalogCache::new(ARTIST_PROFILES),
             albums: CatalogCache::new(ALBUMS),
@@ -389,6 +416,7 @@ impl CatalogSource {
     pub async fn invalidate_artist(&self, id: &str) {
         self.artists.invalidate(id).await;
         self.catalogues.invalidate(id).await;
+        self.similar_artists.invalidate(id).await;
         self.artist_songs.invalidate(id).await;
     }
 
@@ -434,6 +462,17 @@ impl CatalogSource {
                 self.backend
                     .artist_catalogue_with_preview(id, known, preview),
             )
+            .await
+    }
+
+    pub fn peek_similar_artists(&self, id: &str) -> Option<Arc<Vec<SavedArtist>>> {
+        self.similar_artists.peek(id)
+    }
+
+    /// The artists the provider lists as similar, read apart from the rest of the artist's page.
+    pub async fn similar_artists(&self, id: &str) -> Result<Arc<Vec<SavedArtist>>> {
+        self.similar_artists
+            .load(id, self.backend.similar_artists(id))
             .await
     }
 
@@ -1085,8 +1124,8 @@ mod tests {
         let cache = CatalogCache::new(2);
         for id in ["a", "b", "c", "d", "e"] {
             cache.load(id, async { Ok(id.to_owned()) }).await.unwrap();
-            cache.cache.run_pending_tasks().await;
-            cache.ready.run_pending_tasks();
+            cache.answers().cache.run_pending_tasks().await;
+            cache.answers().ready.run_pending_tasks();
             assert!(cache.peek(id).is_some(), "{id}");
         }
     }

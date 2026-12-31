@@ -41,6 +41,13 @@ const PROGRESS_EVERY: Duration = Duration::from_millis(250);
 /// How many frames the decoder hands over at a time. Small enough that a skip is heard at once,
 /// large enough that the queue is not rebuilt for every few samples.
 const CHUNK: usize = 4096;
+/// How long a track waits for the output to reopen at its rate before it plays at the old one. A
+/// device held on macOS is looked at every half a second, and the others reopen at once.
+const REOPEN_WAIT: Duration = Duration::from_secs(1);
+/// How long before a join is heard the audio thread starts to look for it every few milliseconds.
+/// The output draws a whole device buffer at a time, so the join can come that much sooner than
+/// the samples ahead of it say.
+const JOIN_NEAR: Duration = Duration::from_millis(250);
 /// The level normalisation brings every track to, in LUFS. Spotify and YouTube both play at
 /// about this level, so a track sounds as loud here whichever service it came from.
 const TARGET_LUFS: f32 = -14.0;
@@ -1261,6 +1268,12 @@ struct Mark {
 }
 
 impl Mark {
+    /// How long the output plays before it reaches sample `at` of the queue.
+    fn until(&self, at: u64, cue: &Cue) -> Duration {
+        let frames = at.saturating_sub(cue.played()) / u64::from(self.channels).max(1);
+        Duration::from_secs_f64(frames as f64 / f64::from(self.rate).max(1.0))
+    }
+
     /// Where the sound is: what the output has drawn from this track, from where it started.
     fn at(&self, cue: &Cue) -> Duration {
         let mine = cue.played().saturating_sub(self.offset);
@@ -1299,8 +1312,29 @@ impl Heard {
 struct Join<F: Fetch> {
     ended: TrackId,
     loaded: F::Loaded,
-    next: Option<(TrackId, Option<Duration>)>,
+    next: Option<Following>,
     at: u64,
+    /// Where the ended track's own sound stops, when the output reopens at another rate for the
+    /// next one. Silence fills the rest up to `at`, and the next track is written only after that.
+    apart: Option<u64>,
+}
+
+/// The track being decoded behind a join that is still to be heard.
+struct Following {
+    id: TrackId,
+    length: Option<Duration>,
+    /// Whether the decoder has run through it already, so its own end waits for the join.
+    spent: bool,
+}
+
+impl Following {
+    fn new(id: TrackId, length: Option<Duration>) -> Self {
+        Self {
+            id,
+            length,
+            spent: false,
+        }
+    }
 }
 
 /// Decodes and writes until told otherwise. Every wait here is on the queue draining or on a
@@ -1340,6 +1374,9 @@ fn audio_loop<F: Fetch>(
     // whether the track being heard followed from the queue and no load has asked for it yet
     let mut unclaimed = false;
     let mut reported_at = Instant::now();
+    // Until when nothing is written while the output reopens at a new rate, which ends this engine
+    // and has a new one load the track where it stood.
+    let mut reopens_by: Option<Instant> = None;
     // The job found behind a run of seeks, which goes next.
     let mut stashed: Option<Job<F>> = None;
 
@@ -1347,7 +1384,12 @@ fn audio_loop<F: Fetch>(
         // anything but decoding means waiting for work rather than spinning: no
         // track, a paused one, or a full queue. A restored track sits paused
         // with an empty queue, which the old condition mistook for decoding.
-        let idle = current.is_none() || !playing || paced.full();
+        let apart = joining.as_ref().is_some_and(|join| join.apart.is_some())
+            || reopens_by.is_some_and(|by| Instant::now() < by);
+        // a track that ends before the join into it is heard waits for that join first
+        let following = joining.as_ref().and_then(|join| join.next.as_ref());
+        let spent = following.is_some_and(|next| next.spent);
+        let idle = current.is_none() || !playing || apart || spent || paced.full();
         let job = match (stashed.take(), idle) {
             (Some(job), _) => Some(job),
             (None, false) => match jobs.try_recv() {
@@ -1356,11 +1398,18 @@ fn audio_loop<F: Fetch>(
                 Err(TryRecvError::Disconnected) => return,
             },
             (None, true) => {
-                let rate = current
-                    .as_ref()
-                    .map_or_else(|| paced.rate(), |held| held.rate);
-                let report_in = interval.saturating_sub(reported_at.elapsed());
-                let waited = match idle_wait(playing, joining.is_some(), rate, report_in) {
+                let mark = heard.get();
+                let until = |at| {
+                    let mark = mark.as_ref();
+                    mark.map_or(Duration::ZERO, |mark| mark.until(at, &cue))
+                };
+                let wake = Wake {
+                    report: interval.saturating_sub(reported_at.elapsed()),
+                    refill: Paced::refill(until(written)),
+                    reopen: reopens_by.map(|by| by.saturating_duration_since(Instant::now())),
+                    join: joining.as_ref().map(|join| until(join.at)),
+                };
+                let waited = match wake.wait(playing) {
                     Some(timeout) => jobs.recv_timeout(timeout),
                     None => jobs.recv().map_err(|_| RecvTimeoutError::Disconnected),
                 };
@@ -1383,18 +1432,20 @@ fn audio_loop<F: Fetch>(
             joins
                 .send(Joined {
                     ended: ended.clone(),
-                    next: next.as_ref().map(|(id, _)| id.clone()),
+                    next: next.as_ref().map(|next| next.id.clone()),
                 })
                 .ok();
             events.send(PlaybackEvent::Ended { id: Some(ended) }).ok();
             heard.set(current.as_ref().map(|held| held.mark(paced.rate())));
             unclaimed = next.is_some();
             match next {
-                Some((id, duration)) => {
-                    if let Some(following) = &current {
-                        paced.follow_rate(following.rate);
+                Some(Following { id, length, .. }) => {
+                    if let Some(following) = &current
+                        && paced.follow_rate(following.rate)
+                    {
+                        reopens_by = Some(Instant::now() + REOPEN_WAIT);
                     }
-                    announce_length(&events, &id, duration);
+                    announce_length(&events, &id, length);
                     events
                         .send(PlaybackEvent::Playing {
                             id: Some(id),
@@ -1437,9 +1488,10 @@ fn audio_loop<F: Fetch>(
                     written = 0;
                     current = Playing::open(fetch.as_ref(), &id, loaded, at, 0, normalise, &events);
                     heard.set(current.as_ref().map(|held| held.mark(paced.rate())));
-                    if let Some(held) = &current {
-                        paced.follow_rate(held.rate);
-                    }
+                    reopens_by = current
+                        .as_ref()
+                        .is_some_and(|held| paced.follow_rate(held.rate))
+                        .then(|| Instant::now() + REOPEN_WAIT);
                     playing = start && current.is_some();
                     match playing {
                         true if paced.play().is_err() => return,
@@ -1479,8 +1531,10 @@ fn audio_loop<F: Fetch>(
                             normalise,
                             &events,
                         );
-                        if current.is_some() {
-                            join.next = Some((id, duration));
+                        if let Some(following) = &mut current {
+                            join.next = Some(Following::new(id, duration));
+                            join.apart = line_up(&mut paced, following, &mut written);
+                            join.at = following.offset;
                         }
                     }
                     _ => queued = Some((id, loaded)),
@@ -1491,7 +1545,8 @@ fn audio_loop<F: Fetch>(
                         && join.next.take().is_some()
                     {
                         current = None;
-                        join.at = paced.cut(join.at);
+                        let end = join.apart.take().unwrap_or(join.at);
+                        join.at = paced.cut(end.max(cue.played()));
                         written = join.at;
                     } else if std::mem::take(&mut unclaimed) {
                         // Kept, since the load that answers the end may still name it.
@@ -1505,6 +1560,7 @@ fn audio_loop<F: Fetch>(
                     joining = None;
                     heard.set(None);
                     written = 0;
+                    reopens_by = None;
                     playing = false;
                     paced.pause();
                 }
@@ -1629,8 +1685,19 @@ fn audio_loop<F: Fetch>(
             continue;
         }
 
-        let buffer = paced.buffer(held.samples(CHUNK));
-        let Some(samples) = held.take(CHUNK, buffer) else {
+        let Some(samples) = held.take(CHUNK, paced.buffer(held.samples(CHUNK))) else {
+            if let Some(join) = &mut joining {
+                if let Some(next) = &mut join.next {
+                    next.spent = true;
+                }
+                // A track shorter than what the resampler holds back never pushed out the sound
+                // right before its own join, so that is let out here or the join is never heard.
+                if written < join.at {
+                    written += paced.flush() as u64;
+                    join.at = join.at.min(written);
+                }
+                continue;
+            }
             // the decoder is done, but its last samples are still queued
             let Some(Playing {
                 id: ended, loaded, ..
@@ -1652,20 +1719,20 @@ fn audio_loop<F: Fetch>(
                     normalise,
                     &events,
                 );
-                current.as_ref().map(|_| (id, duration))
+                current.as_ref().map(|_| Following::new(id, duration))
             });
             // A track that follows is written straight in behind this one, so the resampler
             // carries on across the join, as one signal at the same format or a new span at
             // another, and says where it lands. With nothing to follow, what it holds is let out
             // so the end is heard.
-            let at = match &mut current {
+            let (at, apart) = match &mut current {
                 Some(following) => {
-                    following.offset = written + paced.held_back() as u64;
-                    following.offset
+                    let apart = line_up(&mut paced, following, &mut written);
+                    (following.offset, apart)
                 }
                 None => {
                     written += paced.flush() as u64;
-                    written
+                    (written, None)
                 }
             };
             // both events wait for the queue to reach here, so the join lands on the sample
@@ -1674,6 +1741,7 @@ fn audio_loop<F: Fetch>(
                 loaded,
                 next,
                 at,
+                apart,
             });
             continue;
         };
@@ -1688,16 +1756,48 @@ fn audio_loop<F: Fetch>(
     }
 }
 
-/// How long an idle audio thread waits for a job, or `None` to wait however long the next one
-/// takes. A pending join keeps the short poll even paused, as the output can take a few samples
-/// after a pause and the join's events land on the sample, and a full queue while playing frees a
-/// place once per chunk at `rate` Hz with the next position report due in `report_in`.
-fn idle_wait(playing: bool, joining: bool, rate: u32, report_in: Duration) -> Option<Duration> {
-    let chunk = Duration::from_secs_f64(CHUNK as f64 / f64::from(rate.max(1)));
-    match (playing, joining) {
-        (_, true) => Some(Paced::poll()),
-        (false, false) => None,
-        (true, false) => Some(report_in.min(chunk).max(Paced::poll())),
+/// Places `following` behind everything written so far. When the output reopens at another rate for
+/// it, the track before it is played out in full first, so the reopening falls between the two, and
+/// this returns where that track's own sound stops.
+fn line_up<F: Fetch>(
+    paced: &mut Paced,
+    following: &mut Playing<F>,
+    written: &mut u64,
+) -> Option<u64> {
+    let apart = paced.moves_rate(following.rate).then(|| {
+        *written += paced.flush() as u64;
+        let end = *written;
+        *written += paced.play_out() as u64;
+        end
+    });
+    following.offset = *written + paced.held_back() as u64;
+    apart
+}
+
+/// How long an idle audio thread may sleep before each thing it has to wake for.
+struct Wake {
+    /// The next position report.
+    report: Duration,
+    /// Room in the queue worth filling.
+    refill: Duration,
+    /// The end of the wait for the output to reopen at another rate, while there is one.
+    reopen: Option<Duration>,
+    /// The join being waited for, while there is one.
+    join: Option<Duration>,
+}
+
+impl Wake {
+    /// How long to wait for a job, or `None` to wait however long the next one takes. A paused
+    /// thread wakes for a join alone, and only once that is near, as the output can take a few
+    /// samples after a pause and the join's events land on the sample.
+    fn wait(&self, playing: bool) -> Option<Duration> {
+        let join = self.join.map(|join| join.saturating_sub(JOIN_NEAR));
+        if !playing {
+            return join.is_some_and(|join| join.is_zero()).then(Paced::poll);
+        }
+        let due = [Some(self.report), Some(self.refill), self.reopen, join];
+        let due = due.into_iter().flatten().min();
+        Some(due.unwrap_or_default().max(Paced::poll()))
     }
 }
 
@@ -1816,9 +1916,13 @@ mod tests {
     use super::*;
     use std::sync::atomic::{AtomicBool, Ordering};
 
-    /// How long every clip of [`Clips`] plays. The decoder runs about 2.4 s ahead of the
+    /// How long every clip of [`Clips`] but two plays. The decoder runs about 3 s ahead of the
     /// output at 44.1 kHz, so a shorter clip ends before the join into it is heard.
     const CLIP: Duration = Duration::from_secs(4);
+    /// The track whose clip is over in less time than the decoder runs ahead of the sound.
+    const SHORT: &str = "short";
+    /// The track whose clip is over before a resampler lets out the end of the one ahead of it.
+    const BLIP: &str = "blip";
     /// How long a test waits for the engine before it fails.
     const PATIENCE: Duration = Duration::from_secs(10);
 
@@ -1861,7 +1965,12 @@ mod tests {
 
         fn open(&self, id: &TrackId, clip: &Clip, _at: Duration) -> Option<Decoded> {
             self.opened.lock().unwrap().push((id.clone(), clip.load));
-            let media = sound::decode::Media::new(std::io::Cursor::new(silence(CLIP)));
+            let length = match id {
+                id if id == SHORT => CLIP / 8,
+                id if id == BLIP => Duration::from_millis(1),
+                _ => CLIP,
+            };
+            let media = sound::decode::Media::new(std::io::Cursor::new(silence(length)));
             let decoder = rodio::Decoder::builder().with_data(media).build().ok()?;
             Some(Decoded::new(decoder))
         }
@@ -2040,6 +2149,25 @@ mod tests {
             );
             let heard = after.await.ok().and_then(|event| event.id().cloned());
             assert_eq!(heard, replaced.then_some(three));
+        }
+    }
+
+    /// A track the decoder is through with before the one ahead of it is over still begins and
+    /// ends after that one has ended.
+    #[tokio::test]
+    #[ignore = "needs an audio output"]
+    async fn a_track_shorter_than_the_queue_ends_in_its_turn() {
+        for short in [SHORT, BLIP] {
+            let (player, mut events) = start(Clips::default(), config());
+            let (one, short) = (TrackId::from("one"), TrackId::from(short));
+            player.load(&one, Duration::ZERO, false).unwrap();
+            player.preload(&short, true).unwrap();
+            for ended in [one, short] {
+                let next = until(&mut events, |event| {
+                    matches!(event, PlaybackEvent::Ended { .. })
+                });
+                assert_eq!(next.await.id(), Some(&ended));
+            }
         }
     }
 
@@ -2245,6 +2373,30 @@ mod tests {
             },
         );
         assert_eq!(current, Some(TrackId::from("three")));
+    }
+
+    #[test]
+    fn an_idle_audio_thread_sleeps_until_something_is_due() {
+        let [soon, later] = [1, 60].map(Duration::from_secs);
+        let wake = |join| Wake {
+            report: soon,
+            refill: later,
+            reopen: None,
+            join,
+        };
+        assert_eq!(wake(None).wait(true), Some(soon));
+        assert_eq!(wake(Some(later)).wait(true), Some(soon));
+        // a join is looked for at the short poll once it is near, even paused
+        assert_eq!(wake(Some(JOIN_NEAR)).wait(true), Some(Paced::poll()));
+        assert_eq!(wake(Some(JOIN_NEAR)).wait(false), Some(Paced::poll()));
+        assert_eq!(wake(Some(later)).wait(false), None);
+        assert_eq!(wake(None).wait(false), None);
+        // something overdue still waits a poll rather than spinning
+        let overdue = Wake {
+            report: Duration::ZERO,
+            ..wake(None)
+        };
+        assert_eq!(overdue.wait(true), Some(Paced::poll()));
     }
 
     #[test]

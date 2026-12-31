@@ -326,7 +326,7 @@ impl DeezerClient {
     }
 
     fn unopened(arl: &str) -> Result<Self> {
-        let http = reqwest::Client::builder()
+        let http = tls::builder()
             .user_agent("Mozilla/5.0 (X11; Linux x86_64; rv:142.0) Gecko/20100101 Firefox/142.0")
             .build()
             .context("cannot build the deezer http client")?;
@@ -985,37 +985,6 @@ impl DeezerClient {
         Ok(data)
     }
 
-    /// Up to `SUGGESTIONS` artists Deezer lists as related, for the rail's artists tab.
-    async fn similar_artists(&self, artist_id: &str) -> Result<Vec<SavedArtist>> {
-        let page = self
-            .public(&format!(
-                "/artist/{}/related?limit={SUGGESTIONS}",
-                escape::component(artist_id)
-            ))
-            .await
-            .with_context(|| format!("cannot load artists related to {artist_id}"))?;
-        Ok(page
-            .get("data")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default()
-            .iter()
-            .filter_map(|artist| {
-                Some(SavedArtist {
-                    id: ItemId::provider(artist.get("id").and_then(wire::id)?),
-                    name: wire::plain(artist, &["name"])?,
-                    cover: artist
-                        .get("picture_big")
-                        .or_else(|| artist.get("picture_medium"))
-                        .and_then(Value::as_str)
-                        .map(str::to_owned),
-                    added_at: None,
-                })
-            })
-            .take(SUGGESTIONS)
-            .collect())
-    }
-
     /// One page of the web player's own layout, such as `home` or `channels/metal`, as
     /// `page.get` answers it with the cards Sonora draws.
     async fn page(&self, page: &str) -> Result<Value> {
@@ -1340,6 +1309,37 @@ impl MusicApi for DeezerClient {
             top_tracks: top.map(|page| wire::track_list(&page)).unwrap_or_default(),
             albums: music::newest_first(albums),
         })
+    }
+
+    /// Up to `SUGGESTIONS` artists Deezer lists as related, for album and artist pages.
+    async fn similar_artists(&self, artist_id: &str) -> Result<Vec<SavedArtist>> {
+        let page = self
+            .public(&format!(
+                "/artist/{}/related?limit={SUGGESTIONS}",
+                escape::component(artist_id)
+            ))
+            .await
+            .with_context(|| format!("cannot load artists related to {artist_id}"))?;
+        Ok(page
+            .get("data")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|artist| {
+                Some(SavedArtist {
+                    id: ItemId::provider(artist.get("id").and_then(wire::id)?),
+                    name: wire::plain(artist, &["name"])?,
+                    cover: artist
+                        .get("picture_big")
+                        .or_else(|| artist.get("picture_medium"))
+                        .and_then(Value::as_str)
+                        .map(str::to_owned),
+                    added_at: None,
+                })
+            })
+            .take(SUGGESTIONS)
+            .collect())
     }
 
     /// The releases the artist features on, in Deezer's order. The overview already holds the

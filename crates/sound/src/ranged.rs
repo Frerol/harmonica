@@ -766,7 +766,7 @@ impl From<reqwest::Error> for Failure {
 /// client would, so a download asks again while its reader still waits. `fallback` stands in
 /// when it cannot be built.
 pub fn media(name: &str, fallback: impl FnOnce() -> reqwest::Client) -> reqwest::Client {
-    media_with(name, reqwest::Client::builder(), fallback)
+    media_with(name, tls::builder(), fallback)
 }
 
 /// The same as [`media`] on top of `builder`, for a server that wants headers of its own.

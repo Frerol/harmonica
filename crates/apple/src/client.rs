@@ -354,9 +354,10 @@ impl AppleClient {
     /// Reads the web player's bearer token and the account's storefront, which is also what
     /// proves the user token is still good.
     pub async fn connect(user_token: &str) -> Result<Self> {
-        let http = reqwest::Client::builder()
+        let http = tls::builder()
             .user_agent(AGENT)
             .connect_timeout(CONNECT)
+            .redirect(auth::redirects())
             .build()
             .context("cannot build the apple http client")?;
         let bearer = auth::bearer(&http).await?;
@@ -2309,6 +2310,10 @@ impl MusicApi for AppleClient {
         }
     }
 
+    async fn similar_artists(&self, artist_id: &str) -> Result<Vec<SavedArtist>> {
+        recommend::similar_artists(self, artist_id).await
+    }
+
     async fn artist_catalogue(&self, artist_id: &str, _known: &[Track]) -> Result<ArtistCatalogue> {
         recommend::artist_catalogue(self, artist_id).await
     }
@@ -3559,7 +3564,7 @@ pub(crate) mod tests {
                 .install_default()
                 .ok();
             AppleClient {
-                http: reqwest::Client::new(),
+                http: tls::client(),
                 api: self.api.as_str().into(),
                 user_token: "user".into(),
                 bearer: "bearer".into(),

@@ -7,7 +7,7 @@
 use std::fmt;
 use std::time::Duration;
 
-use anyhow::{Context as _, Result, bail};
+use anyhow::{Context as _, Result, anyhow, bail};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use music::answer::Bounded as _;
@@ -32,6 +32,14 @@ const PLAYBACK: &str = "https://play.music.apple.com/WebObjects/MZPlay.woa/wa/we
 /// Where it exchanges a challenge for a license.
 const LICENSE: &str =
     "https://play.itunes.apple.com/WebObjects/MZPlay.woa/wa/acquireWebPlaybackLicense";
+
+/// The web player's account page, whose parental controls decide whether web playback serves
+/// explicit songs. Screen Time on a device does not change them.
+const SETTINGS: &str = "https://music.apple.com/account/settings";
+
+/// The `failureType` web playback gives for an explicit song on an account limited to clean ones.
+/// Apple's own player calls it `CONTENT_RESTRICTED`.
+const RESTRICTED: &str = "3082";
 
 /// The flavours a Widevine CDM can open, AAC at 256 kbps and HE-AAC at 64 kbps. The `cbcp` and
 /// `ibhp` flavours are delivered under Apple's own `skd://` key system, which it cannot speak.
@@ -362,7 +370,7 @@ pub async fn resolve(
         .and_then(serde_json::Value::as_str)
         .filter(|reason| !reason.is_empty())
     {
-        bail!("apple web playback refused the track: {reason}");
+        return Err(refusal(reason));
     }
 
     let song = answered
@@ -408,6 +416,15 @@ pub async fn resolve(
                 extended: false,
             })
         }
+    }
+}
+
+/// The error for a track web playback refused with `reason`, its `failureType`.
+fn refusal(reason: &str) -> anyhow::Error {
+    let error = anyhow!("apple web playback refused the track: {reason}");
+    match reason == RESTRICTED {
+        true => error.context(music::ExplicitBlocked { settings: SETTINGS }),
+        false => error,
     }
 }
 
@@ -640,15 +657,18 @@ async fn license(
 }
 
 /// Keeps the same headers on a resumed request. Byte offsets must refer to the file itself,
-/// including on the first request, which carries no Range header.
+/// including on the first request, which carries no Range header. The account token goes along
+/// only to a server that is Apple's.
 async fn open_asset(http: &reqwest::Client, url: &str, user_token: &str) -> Result<Resuming> {
     let mut headers = HeaderMap::new();
     headers.insert(USER_AGENT, HeaderValue::from_static(AGENT));
     headers.insert(ACCEPT_ENCODING, HeaderValue::from_static("identity"));
-    let mut token =
-        HeaderValue::from_str(user_token).context("cannot send the apple user token")?;
-    token.set_sensitive(true);
-    headers.insert("x-apple-music-user-token", token);
+    if reqwest::Url::parse(url).is_ok_and(|url| auth::trusted(&url)) {
+        let mut token =
+            HeaderValue::from_str(user_token).context("cannot send the apple user token")?;
+        token.set_sensitive(true);
+        headers.insert("x-apple-music-user-token", token);
+    }
     let address = Address::new(NAME, http.clone(), url.to_owned()).headers(headers);
     Resuming::open(address).await
 }
@@ -703,7 +723,6 @@ mod tests {
                     assert_ne!(socket.read_buf(&mut request).await.unwrap(), 0);
                 }
                 let request = String::from_utf8(request).unwrap().to_ascii_lowercase();
-                assert!(request.contains("x-apple-music-user-token: test\r\n"));
                 assert!(request.contains("accept-encoding: identity\r\n"));
                 assert_eq!(request.contains("range: bytes=4-\r\n"), body == "efgh");
                 let response = format!("HTTP/1.1 {status}\r\nConnection: close\r\n\r\n{body}");
@@ -711,9 +730,7 @@ mod tests {
             }
         };
         let read = async {
-            let mut source = open_asset(&reqwest::Client::new(), &url, "test")
-                .await
-                .unwrap();
+            let mut source = open_asset(&tls::client(), &url, "test").await.unwrap();
             let mut bytes = Vec::new();
             while let Some(chunk) = Source::chunk(&mut source).await.unwrap() {
                 bytes.extend_from_slice(&chunk);
@@ -798,6 +815,18 @@ audio.mp4
     }
 
     #[test]
+    fn only_a_restricted_account_blames_explicit_songs() {
+        assert_eq!(
+            music::Unplayable::of(&refusal("3082")),
+            music::Unplayable::ExplicitBlocked { settings: SETTINGS }
+        );
+        assert_eq!(
+            music::Unplayable::of(&refusal("3076")),
+            music::Unplayable::Failed
+        );
+    }
+
+    #[test]
     fn a_song_with_no_ctr_asset_is_refused() {
         let song = serde_json::json!({
             "assets": [{ "flavor": "32:cbcp64", "URL": "https://x/cbcp.m3u8" }]
@@ -812,5 +841,30 @@ audio.mp4
             serde_json::json!({ "assets": [{ "metadata": { "durationInMillis": 12_000 } }] });
         assert_eq!(duration(&song), Some(Duration::from_secs(12)));
         assert_eq!(duration(&serde_json::json!({})), None);
+    }
+
+    #[tokio::test]
+    async fn the_account_token_stays_with_apple() {
+        rustls::crypto::ring::default_provider()
+            .install_default()
+            .ok();
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/asset", listener.local_addr().unwrap());
+        let server = async {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut request = Vec::new();
+            while !request.ends_with(b"\r\n\r\n") {
+                assert_ne!(socket.read_buf(&mut request).await.unwrap(), 0);
+            }
+            socket
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 1\r\nConnection: close\r\n\r\na")
+                .await
+                .unwrap();
+            String::from_utf8(request).unwrap().to_ascii_lowercase()
+        };
+        let http = tls::client();
+        let (request, opened) = tokio::join!(server, open_asset(&http, &url, "test"));
+        opened.unwrap();
+        assert!(!request.contains("x-apple-music-user-token"));
     }
 }

@@ -33,13 +33,13 @@ use anyhow::{Context as _, Result};
 use async_trait::async_trait;
 use music::features::{
     AccountFollows, AiMarks, ArtistBios, CollectionRadio, Comments, Downloads, Keeps, NewReleases,
-    PlaylistArrival, PlaylistCovers, PlaylistOrder, PlaylistVisibility, Profiles, PublicService,
-    Qualities, Radio, ServiceIds, SkipSegments, SongArrival, SongPages,
+    PlaylistCovers, PlaylistOrder, PlaylistVisibility, Profiles, PublicService, Qualities, Radio,
+    ServiceIds, SkipSegments, SongPages,
 };
 use music::{
-    AccountChoices, AccountKind, Arrival, Features, Identity, InputSource, MusicProvider,
-    PlaybackFactory, PromptSink, ProviderSession, RadioSeed, Shape, SignIn, SignInFailure,
-    SignInProblem, SignInPrompt, UserProfile, WebSignIn, credentials,
+    AccountChoices, AccountKind, Features, Identity, InputSource, MusicProvider, PlaybackFactory,
+    PromptSink, ProviderSession, RadioSeed, Shape, SignIn, SignInFailure, SignInProblem,
+    SignInPrompt, UserProfile, WebSignIn, credentials,
 };
 use serde::{Deserialize, Serialize};
 use ytmusic::YtMusic;
@@ -123,8 +123,9 @@ pub struct YouTubeProvider {
 }
 
 impl YouTubeProvider {
-    /// A smaller copy of a YouTube Music cover that still covers `edge` physical pixels, for the
-    /// artwork cache. `None` for a url Google's image server did not hand out.
+    /// The copy of a YouTube Music cover to draw at `edge` physical pixels, for the artwork cache.
+    /// `None` keeps the url as it is. The HD still named for a video may not exist, so a caller
+    /// falls back to the cover itself when it does not load.
     pub fn thumbnail_at(cover: &str, edge: u32) -> Option<String> {
         wire::thumbnail_at(cover, edge)
     }
@@ -204,14 +205,11 @@ impl YouTubeProvider {
             playback: playback::factory(api),
             shape: Shape::Saved,
             authenticated: true,
-            // Your own playlists carry no dates, and add a song at the bottom unless set
-            // otherwise.
             features: features(&client)
                 .with::<dyn PlaylistCovers>(client.clone())
                 .with::<dyn PlaylistOrder>(client.clone())
                 .with::<dyn NewReleases>(client.clone())
-                .with::<dyn AccountFollows>(client.clone())
-                .fact(PlaylistArrival(Arrival::OldestFirst)),
+                .with::<dyn AccountFollows>(client.clone()),
             api: client,
         }
     }
@@ -287,7 +285,8 @@ impl YouTubeProvider {
 
     /// The session the stored cookies still hold, or nothing when YouTube refused them. A
     /// failure that only says the host was unreachable is handed back instead, so a run without
-    /// a network never reads as an account that went bad. The kept channels are brought up to
+    /// a network never reads as an account that went bad. Cookies too fresh to rotate first are
+    /// rotated and tried once more when YouTube refuses them. The kept channels are brought up to
     /// date with what the account switcher lists now.
     async fn restore_cookies(
         &self,
@@ -303,7 +302,15 @@ impl YouTubeProvider {
         if !fresh && let Err(error) = api.rotate_cookies().await {
             log::warn!("youtube: cannot rotate the stored cookies: {error:#}");
         }
-        let (profile, listed) = tokio::join!(api.profile(), api.identities());
+        let mut answer = tokio::join!(api.profile(), api.identities());
+        if fresh && answer.0.as_ref().is_err_and(refused) {
+            log::debug!("youtube: the stored cookies were refused, rotating them to try again");
+            match api.rotate_cookies().await {
+                Ok(()) => answer = tokio::join!(api.profile(), api.identities()),
+                Err(error) => log::warn!("youtube: cannot rotate the refused cookies: {error:#}"),
+            }
+        }
+        let (profile, listed) = answer;
         match profile {
             Ok(profile) => {
                 log::debug!(
@@ -391,8 +398,7 @@ impl YouTubeProvider {
     }
 }
 
-/// What a YouTube session offers whether or not it is signed in. Liked music carries no dates,
-/// but it lists the latest like first.
+/// What a YouTube session offers whether or not it is signed in.
 fn features(client: &Arc<YouTubeClient>) -> Features {
     Features::default()
         .fact(ArtistBios)
@@ -407,11 +413,15 @@ fn features(client: &Arc<YouTubeClient>) -> Features {
         .fact(Keeps)
         .fact(Downloads)
         .fact(Qualities(playback::QUALITIES))
-        .fact(SongArrival(Arrival::NewestFirst))
         .fact(PublicService {
             domain: "music.youtube.com",
             ids: ServiceIds::YouTube,
         })
+}
+
+/// Whether YouTube itself turned the account down, rather than the network being gone or blocked.
+fn refused(error: &anyhow::Error) -> bool {
+    !music::trouble::offline(&format!("{error:#}")) && !error.is::<ytmusic::NetworkBlocked>()
 }
 
 /// Rotates the session cookies every `ROTATION` of wall-clock time, counted from `since`, for as

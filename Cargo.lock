@@ -100,6 +100,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 
 [[package]]
+name = "ape-decoder"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "95097ef8efebf7b1e1d638b77935cfce25576163614427b464efe256bb8b2ec1"
+dependencies = [
+ "crc32fast",
+ "md-5 0.10.6",
+]
+
+[[package]]
 name = "apple"
 version = "0.55.1"
 dependencies = [
@@ -119,6 +129,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sound",
+ "tls",
  "tokio",
  "widevine",
 ]
@@ -175,6 +186,7 @@ dependencies = [
  "reqwest 0.13.5",
  "serde",
  "serde_json",
+ "tls",
  "tokio",
 ]
 
@@ -770,7 +782,7 @@ dependencies = [
 [[package]]
 name = "cpal"
 version = "0.18.2"
-source = "git+https://github.com/sonorahq/cpal?rev=1be948b02370287ca34d83690c8f3405826de42e#1be948b02370287ca34d83690c8f3405826de42e"
+source = "git+https://github.com/sonorahq/cpal?rev=82285d3098bb826d32c04477ddd8c9169428e334#82285d3098bb826d32c04477ddd8c9169428e334"
 dependencies = [
  "alsa",
  "alsa-sys",
@@ -914,7 +926,7 @@ dependencies = [
  "futures",
  "jiff",
  "log",
- "md-5",
+ "md-5 0.11.0",
  "music",
  "reqwest 0.13.5",
  "rodio",
@@ -922,6 +934,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sound",
+ "tls",
  "tokio",
 ]
 
@@ -1744,6 +1757,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sound",
+ "tls",
  "tokio",
  "tokio-tungstenite",
 ]
@@ -2068,6 +2082,7 @@ dependencies = [
  "serde",
  "serde-saphyr",
  "serde_json",
+ "tls",
  "tokio",
 ]
 
@@ -2098,6 +2113,16 @@ name = "mach2"
 version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "dae608c151f68243f2b000364e1f7b186d9c29845f7d2d85bd31b9ad77ad552b"
+
+[[package]]
+name = "md-5"
+version = "0.10.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d89e7ee0cfbedfc4da3340218492196241d89eefb6dab27de5df917a6d2e78cf"
+dependencies = [
+ "cfg-if",
+ "digest 0.10.7",
+]
 
 [[package]]
 name = "md-5"
@@ -2203,6 +2228,7 @@ dependencies = [
  "storage",
  "subsonic",
  "tidal",
+ "tls",
  "tokio",
  "tokio-tungstenite",
  "uniffi",
@@ -2260,12 +2286,11 @@ dependencies = [
  "percent-encoding",
  "reqwest 0.13.5",
  "ring",
- "rustls",
- "rustls-platform-verifier",
  "serde",
  "serde_json",
  "sound",
  "tempfile",
+ "tls",
  "tokio",
  "widevine",
 ]
@@ -2592,7 +2617,7 @@ dependencies = [
  "bytes",
  "futures-util",
  "log",
- "md-5",
+ "md-5 0.11.0",
  "rand 0.10.5",
  "reqwest 0.13.5",
  "serde",
@@ -2742,6 +2767,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sound",
+ "tls",
  "tokio",
 ]
 
@@ -2840,6 +2866,7 @@ dependencies = [
  "subsonic",
  "tempfile",
  "tidal",
+ "tls",
  "tokio",
  "youtube",
  "ytmusic",
@@ -2914,7 +2941,7 @@ dependencies = [
 [[package]]
 name = "pulseaudio"
 version = "0.3.2"
-source = "git+https://github.com/sonorahq/pulseaudio-rs?rev=76a8baadf81ebe07b3fdef1bf8c67fb243477ca7#76a8baadf81ebe07b3fdef1bf8c67fb243477ca7"
+source = "git+https://github.com/sonorahq/pulseaudio-rs?rev=29560d7b53eeaa3ed38cf96d17091c6393a5d779#29560d7b53eeaa3ed38cf96d17091c6393a5d779"
 dependencies = [
  "bitflags",
  "byteorder",
@@ -3291,6 +3318,7 @@ dependencies = [
  "reqwest 0.13.5",
  "serde",
  "serde_json",
+ "tls",
  "tokio",
  "tokio-tungstenite",
 ]
@@ -3554,15 +3582,17 @@ dependencies = [
  "anyhow",
  "async-trait",
  "fastrand",
+ "hyper",
  "jiff",
  "log",
- "md-5",
+ "md-5 0.11.0",
  "music",
  "open",
  "percent-encoding",
  "reqwest 0.13.5",
  "serde",
  "serde_json",
+ "tls",
  "tokio",
 ]
 
@@ -3849,6 +3879,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "tls",
  "tokio",
  "tokio-tungstenite",
 ]
@@ -3861,6 +3892,7 @@ dependencies = [
  "agent",
  "alsa",
  "anyhow",
+ "ape-decoder",
  "ardftsrc",
  "async-trait",
  "bytes",
@@ -3886,6 +3918,7 @@ dependencies = [
  "symphonia",
  "symphonia-adapter-libopus",
  "tempfile",
+ "tls",
  "tokio",
  "windows",
 ]
@@ -3894,6 +3927,7 @@ dependencies = [
 name = "soundcloud"
 version = "0.55.1"
 dependencies = [
+ "agent",
  "anyhow",
  "async-trait",
  "base64 0.23.1",
@@ -3909,6 +3943,7 @@ dependencies = [
  "serde_json",
  "sound",
  "sys-locale",
+ "tls",
  "tokio",
  "widevine",
 ]
@@ -3925,7 +3960,7 @@ dependencies = [
 [[package]]
 name = "spotiffi"
 version = "0.1.0"
-source = "git+https://github.com/sonorahq/spotiffi?rev=34859b20f24db62a174a96fc3cae007b87821851#34859b20f24db62a174a96fc3cae007b87821851"
+source = "git+https://github.com/sonorahq/spotiffi?rev=67e71daa6eb039152e768b9268c1ee4ca89a47c2#67e71daa6eb039152e768b9268c1ee4ca89a47c2"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -4051,6 +4086,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sound",
+ "tls",
  "tokio",
 ]
 
@@ -4063,7 +4099,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 [[package]]
 name = "symphonia"
 version = "0.6.1"
-source = "git+https://github.com/sonorahq/Symphonia?rev=b8600e881fdecd27a77925b7f74119efa8630c3a#b8600e881fdecd27a77925b7f74119efa8630c3a"
+source = "git+https://github.com/sonorahq/Symphonia?rev=6e60503b6484994a980b9af21f087bf054e76669#b8600e881fdecd27a77925b7f74119efa8630c3a"
 dependencies = [
  "lazy_static",
  "symphonia-bundle-flac",
@@ -4094,7 +4130,7 @@ dependencies = [
 [[package]]
 name = "symphonia-bundle-flac"
 version = "0.6.1"
-source = "git+https://github.com/sonorahq/Symphonia?rev=b8600e881fdecd27a77925b7f74119efa8630c3a#b8600e881fdecd27a77925b7f74119efa8630c3a"
+source = "git+https://github.com/sonorahq/Symphonia?rev=6e60503b6484994a980b9af21f087bf054e76669#b8600e881fdecd27a77925b7f74119efa8630c3a"
 dependencies = [
  "log",
  "symphonia-common",
@@ -4105,7 +4141,7 @@ dependencies = [
 [[package]]
 name = "symphonia-bundle-mp3"
 version = "0.6.1"
-source = "git+https://github.com/sonorahq/Symphonia?rev=b8600e881fdecd27a77925b7f74119efa8630c3a#b8600e881fdecd27a77925b7f74119efa8630c3a"
+source = "git+https://github.com/sonorahq/Symphonia?rev=6e60503b6484994a980b9af21f087bf054e76669#b8600e881fdecd27a77925b7f74119efa8630c3a"
 dependencies = [
  "lazy_static",
  "log",
@@ -4115,7 +4151,7 @@ dependencies = [
 [[package]]
 name = "symphonia-codec-aac"
 version = "0.6.1"
-source = "git+https://github.com/sonorahq/Symphonia?rev=b8600e881fdecd27a77925b7f74119efa8630c3a#b8600e881fdecd27a77925b7f74119efa8630c3a"
+source = "git+https://github.com/sonorahq/Symphonia?rev=6e60503b6484994a980b9af21f087bf054e76669#b8600e881fdecd27a77925b7f74119efa8630c3a"
 dependencies = [
  "lazy_static",
  "log",
@@ -4126,7 +4162,7 @@ dependencies = [
 [[package]]
 name = "symphonia-codec-alac"
 version = "0.6.1"
-source = "git+https://github.com/sonorahq/Symphonia?rev=b8600e881fdecd27a77925b7f74119efa8630c3a#b8600e881fdecd27a77925b7f74119efa8630c3a"
+source = "git+https://github.com/sonorahq/Symphonia?rev=6e60503b6484994a980b9af21f087bf054e76669#b8600e881fdecd27a77925b7f74119efa8630c3a"
 dependencies = [
  "log",
  "symphonia-common",
@@ -4136,7 +4172,7 @@ dependencies = [
 [[package]]
 name = "symphonia-codec-pcm"
 version = "0.6.1"
-source = "git+https://github.com/sonorahq/Symphonia?rev=b8600e881fdecd27a77925b7f74119efa8630c3a#b8600e881fdecd27a77925b7f74119efa8630c3a"
+source = "git+https://github.com/sonorahq/Symphonia?rev=6e60503b6484994a980b9af21f087bf054e76669#b8600e881fdecd27a77925b7f74119efa8630c3a"
 dependencies = [
  "log",
  "symphonia-core",
@@ -4145,7 +4181,7 @@ dependencies = [
 [[package]]
 name = "symphonia-codec-vorbis"
 version = "0.6.1"
-source = "git+https://github.com/sonorahq/Symphonia?rev=b8600e881fdecd27a77925b7f74119efa8630c3a#b8600e881fdecd27a77925b7f74119efa8630c3a"
+source = "git+https://github.com/sonorahq/Symphonia?rev=6e60503b6484994a980b9af21f087bf054e76669#b8600e881fdecd27a77925b7f74119efa8630c3a"
 dependencies = [
  "log",
  "symphonia-common",
@@ -4155,7 +4191,7 @@ dependencies = [
 [[package]]
 name = "symphonia-common"
 version = "0.6.1"
-source = "git+https://github.com/sonorahq/Symphonia?rev=b8600e881fdecd27a77925b7f74119efa8630c3a#b8600e881fdecd27a77925b7f74119efa8630c3a"
+source = "git+https://github.com/sonorahq/Symphonia?rev=6e60503b6484994a980b9af21f087bf054e76669#b8600e881fdecd27a77925b7f74119efa8630c3a"
 dependencies = [
  "log",
  "symphonia-core",
@@ -4165,7 +4201,7 @@ dependencies = [
 [[package]]
 name = "symphonia-core"
 version = "0.6.1"
-source = "git+https://github.com/sonorahq/Symphonia?rev=b8600e881fdecd27a77925b7f74119efa8630c3a#b8600e881fdecd27a77925b7f74119efa8630c3a"
+source = "git+https://github.com/sonorahq/Symphonia?rev=6e60503b6484994a980b9af21f087bf054e76669#b8600e881fdecd27a77925b7f74119efa8630c3a"
 dependencies = [
  "bitflags",
  "bytemuck",
@@ -4178,7 +4214,7 @@ dependencies = [
 [[package]]
 name = "symphonia-format-isomp4"
 version = "0.6.1"
-source = "git+https://github.com/sonorahq/Symphonia?rev=b8600e881fdecd27a77925b7f74119efa8630c3a#b8600e881fdecd27a77925b7f74119efa8630c3a"
+source = "git+https://github.com/sonorahq/Symphonia?rev=6e60503b6484994a980b9af21f087bf054e76669#b8600e881fdecd27a77925b7f74119efa8630c3a"
 dependencies = [
  "log",
  "symphonia-common",
@@ -4189,7 +4225,7 @@ dependencies = [
 [[package]]
 name = "symphonia-format-mkv"
 version = "0.6.1"
-source = "git+https://github.com/sonorahq/Symphonia?rev=b8600e881fdecd27a77925b7f74119efa8630c3a#b8600e881fdecd27a77925b7f74119efa8630c3a"
+source = "git+https://github.com/sonorahq/Symphonia?rev=6e60503b6484994a980b9af21f087bf054e76669#b8600e881fdecd27a77925b7f74119efa8630c3a"
 dependencies = [
  "lazy_static",
  "log",
@@ -4200,7 +4236,7 @@ dependencies = [
 [[package]]
 name = "symphonia-format-ogg"
 version = "0.6.1"
-source = "git+https://github.com/sonorahq/Symphonia?rev=b8600e881fdecd27a77925b7f74119efa8630c3a#b8600e881fdecd27a77925b7f74119efa8630c3a"
+source = "git+https://github.com/sonorahq/Symphonia?rev=6e60503b6484994a980b9af21f087bf054e76669#b8600e881fdecd27a77925b7f74119efa8630c3a"
 dependencies = [
  "log",
  "symphonia-common",
@@ -4211,7 +4247,7 @@ dependencies = [
 [[package]]
 name = "symphonia-format-riff"
 version = "0.6.1"
-source = "git+https://github.com/sonorahq/Symphonia?rev=b8600e881fdecd27a77925b7f74119efa8630c3a#b8600e881fdecd27a77925b7f74119efa8630c3a"
+source = "git+https://github.com/sonorahq/Symphonia?rev=6e60503b6484994a980b9af21f087bf054e76669#b8600e881fdecd27a77925b7f74119efa8630c3a"
 dependencies = [
  "extended",
  "log",
@@ -4222,7 +4258,7 @@ dependencies = [
 [[package]]
 name = "symphonia-metadata"
 version = "0.6.1"
-source = "git+https://github.com/sonorahq/Symphonia?rev=b8600e881fdecd27a77925b7f74119efa8630c3a#b8600e881fdecd27a77925b7f74119efa8630c3a"
+source = "git+https://github.com/sonorahq/Symphonia?rev=6e60503b6484994a980b9af21f087bf054e76669#b8600e881fdecd27a77925b7f74119efa8630c3a"
 dependencies = [
  "lazy_static",
  "log",
@@ -4301,7 +4337,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.4",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
@@ -4380,7 +4416,7 @@ dependencies = [
  "futures",
  "jiff",
  "log",
- "md-5",
+ "md-5 0.11.0",
  "music",
  "open",
  "reqwest 0.13.5",
@@ -4389,6 +4425,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sound",
+ "tls",
  "tokio",
 ]
 
@@ -4437,6 +4474,16 @@ name = "tinyvec"
 version = "1.13.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
+
+[[package]]
+name = "tls"
+version = "0.55.1"
+dependencies = [
+ "log",
+ "reqwest 0.13.5",
+ "rustls",
+ "rustls-platform-verifier",
+]
 
 [[package]]
 name = "tokio"
@@ -5072,6 +5119,7 @@ dependencies = [
  "sha2",
  "smallvec",
  "tempfile",
+ "tls",
  "tokio",
  "windows-sys 0.61.2",
 ]
@@ -5434,6 +5482,7 @@ dependencies = [
  "sha1 0.11.0",
  "sha2",
  "sound",
+ "tls",
  "tokio",
  "tokio-rustls",
  "ytmusic",
@@ -5442,7 +5491,7 @@ dependencies = [
 [[package]]
 name = "ytmusic"
 version = "0.1.0"
-source = "git+https://github.com/sonorahq/ytmusic-rs?rev=925b19fbe4eefcc3f12aaa0b3ee07f49c90cd5d3#925b19fbe4eefcc3f12aaa0b3ee07f49c90cd5d3"
+source = "git+https://github.com/sonorahq/ytmusic-rs?rev=8f7571d9fc0430ef8ebd8e30cb0429ea6a0146ee#8f7571d9fc0430ef8ebd8e30cb0429ea6a0146ee"
 dependencies = [
  "anyhow",
  "async-trait",

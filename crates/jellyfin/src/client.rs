@@ -184,6 +184,16 @@ impl Query {
     }
 }
 
+/// The client a sign-in is made with. It stays on the server the listener named, since a redirect
+/// would otherwise take the password along.
+pub(crate) fn signing_in() -> Result<reqwest::Client> {
+    tls::builder()
+        .referer(false)
+        .redirect(music::link::same_host())
+        .build()
+        .context("cannot build the jellyfin sign-in client")
+}
+
 /// Signs in with a username and password by `POST /Users/AuthenticateByName`, and answers what
 /// the account is to be kept as. A refused password says so plainly, apart from an unreachable
 /// server, so the sign-in page can tell the two apart.
@@ -194,7 +204,7 @@ pub async fn authenticate(
     device: &str,
     device_id: &str,
 ) -> Result<Credentials> {
-    let response = reqwest::Client::new()
+    let response = signing_in()?
         .post(format!("{server}/Users/AuthenticateByName"))
         .header(AUTHORIZATION, auth::header(device, device_id, None))
         .json(&serde_json::json!({ "Username": username, "Pw": password }))
@@ -247,7 +257,7 @@ pub(crate) fn account(
 /// The name the server at `server` goes by, from the public part of its system info that any
 /// client may read. `None` when it cannot be asked or names nothing.
 pub async fn server_name(server: &str) -> Option<String> {
-    let answer: serde_json::Value = reqwest::Client::new()
+    let answer: serde_json::Value = tls::client()
         .get(format!("{server}/System/Info/Public"))
         .timeout(SERVER_NAME_WAIT)
         .send()
@@ -265,7 +275,7 @@ impl JellyfinClient {
     pub fn new(credentials: &Credentials) -> Self {
         let server = credentials.server.trim_end_matches('/').to_owned();
         Self {
-            http: reqwest::Client::new(),
+            http: tls::client(),
             covers: Covers::new(&server),
             session: Session::default(),
             device_id: credentials.device_id.clone(),
@@ -736,25 +746,6 @@ impl JellyfinClient {
             .collect())
     }
 
-    /// The artists the server finds similar, from shared genres and tags. Artists with no songs
-    /// are left out, since the server also keeps one for every artist folder and stale tag.
-    async fn similar_artists(&self, artist_id: &str) -> Result<Vec<SavedArtist>> {
-        let path = format!("/Artists/{}/Similar", escape::component(artist_id));
-        let query = self
-            .user()
-            .with("Fields", "ItemCounts")
-            .limit(SUGGESTIONS + 4);
-        let found: Items = self.get(&path, &query).await?;
-        Ok(found
-            .items
-            .into_iter()
-            .filter(|item| item.song_count != Some(0))
-            .map(|item| self.covers.artist(item))
-            .filter(|artist| !wire::is_various(&artist.name))
-            .take(SUGGESTIONS)
-            .collect())
-    }
-
     /// The albums the server finds similar to one album.
     async fn similar_albums(&self, album_id: &str) -> Result<Vec<Album>> {
         let path = format!("/Items/{}/Similar", escape::component(album_id));
@@ -889,6 +880,25 @@ impl MusicApi for JellyfinClient {
             top_tracks,
             albums: music::newest_first(albums),
         })
+    }
+
+    /// The artists the server finds similar, from shared genres and tags. Artists with no songs
+    /// are left out, since the server also keeps one for every artist folder and stale tag.
+    async fn similar_artists(&self, artist_id: &str) -> Result<Vec<SavedArtist>> {
+        let path = format!("/Artists/{}/Similar", escape::component(artist_id));
+        let query = self
+            .user()
+            .with("Fields", "ItemCounts")
+            .limit(SUGGESTIONS + 4);
+        let found: Items = self.get(&path, &query).await?;
+        Ok(found
+            .items
+            .into_iter()
+            .filter(|item| item.song_count != Some(0))
+            .map(|item| self.covers.artist(item))
+            .filter(|artist| !wire::is_various(&artist.name))
+            .take(SUGGESTIONS)
+            .collect())
     }
 
     /// The albums the artist only guests on, apart from the ones credited to them.
@@ -1946,6 +1956,31 @@ mod tests {
         );
         assert!(seen[0].authorization.contains("DeviceId=\"sonora-1\""));
         assert!(!seen[0].authorization.contains("Token="));
+    }
+
+    #[tokio::test]
+    async fn the_password_stays_on_the_server_asked() {
+        crypto();
+        let elsewhere = Mock::start(|_| (200, "{}".to_owned())).await;
+        let target = elsewhere.base.replace("127.0.0.1", "localhost");
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                read(&mut socket).await;
+                let answer = format!(
+                    "HTTP/1.1 307 X\r\nlocation: {target}/\r\ncontent-length: 0\r\n\
+                     connection: close\r\n\r\n"
+                );
+                socket.write_all(answer.as_bytes()).await.ok();
+            }
+        });
+
+        authenticate(&base, "liam", "hunter2", "desk", "sonora-1")
+            .await
+            .unwrap_err();
+
+        assert!(elsewhere.seen().is_empty());
     }
 
     #[tokio::test]
