@@ -1,6 +1,7 @@
 package app.harmonica
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -23,14 +24,14 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -55,9 +56,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -93,43 +95,67 @@ fun Album.page() = Page(PageKind.ALBUM, provider, id, name)
 fun Playlist.page() = Page(PageKind.PLAYLIST, provider, id, name)
 fun ArtistCard.page() = Page(PageKind.ARTIST, provider, id, name)
 
-/** Shows every account or one of them, when there is more than one. */
+/** The side of the icon of a service. The submarine is wide and low, so it takes more room to look as large. */
+private fun markSide(slug: String) = if (slug == SUBSONIC) 36.dp else 28.dp
+
+/** Names what is on show, every account or one of them, and opens a menu to change it. */
 @Composable
 private fun AccountSwitch(core: Core, view: View) {
     val accounts by core.accounts.collectAsState()
     if (accounts.size < 2) return
-    Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Choice(view.filter == null, { core.choose(null) }) { color ->
-            Text(
-                "Tudo",
-                Modifier.padding(horizontal = 16.dp),
-                color = color,
-                style = MaterialTheme.typography.labelLarge,
-            )
-        }
-        for (each in accounts) {
-            Choice(view.filter == each.slug, { core.choose(each.slug) }) { color ->
-                Glyph(
-                    each.slug.serviceIcon,
-                    each.service,
-                    // The submarine is wide and low, so it takes more room to look as large.
-                    Modifier.size(if (each.slug == SPOTIFY) 28.dp else 36.dp),
-                    color,
+    var menu by remember { mutableStateOf(false) }
+    val chosen = accounts.firstOrNull { it.slug == view.filter }
+    val colors = MaterialTheme.colorScheme
+    Box {
+        Box(
+            Modifier.height(48.dp).widthIn(min = 48.dp).clip(CircleShape)
+                .background(colors.secondaryContainer)
+                .clickable(onClickLabel = "Trocar de serviço", role = Role.DropdownList) { menu = true },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (chosen == null) {
+                Text(
+                    "Todos",
+                    Modifier.padding(horizontal = 16.dp),
+                    color = colors.onSecondaryContainer,
+                    style = MaterialTheme.typography.labelLarge,
                 )
+            } else {
+                Glyph(
+                    chosen.slug.serviceIcon,
+                    chosen.service,
+                    Modifier.size(markSide(chosen.slug)),
+                    colors.onSecondaryContainer,
+                )
+            }
+        }
+        DropdownMenu(menu, { menu = false }) {
+            AccountItem("Todos", null, chosen == null) {
+                menu = false
+                core.choose(null)
+            }
+            for (each in accounts) {
+                AccountItem(each.service, each.slug, chosen == each) {
+                    menu = false
+                    core.choose(each.slug)
+                }
             }
         }
     }
 }
 
+/** A choice of [AccountSwitch], with the icon of the service `slug` when it is one. */
 @Composable
-private fun Choice(chosen: Boolean, choose: () -> Unit, content: @Composable (Color) -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Box(
-        Modifier.height(48.dp).widthIn(min = 48.dp).clip(CircleShape)
-            .background(if (chosen) colors.secondaryContainer else Color.Transparent)
-            .selectable(chosen, role = Role.RadioButton, onClick = choose),
-        contentAlignment = Alignment.Center,
-    ) { content(if (chosen) colors.onSecondaryContainer else colors.onSurfaceVariant) }
+private fun AccountItem(name: String, slug: String?, chosen: Boolean, choose: () -> Unit) {
+    val color = if (chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+    DropdownMenuItem(
+        text = { Text(name, color = color) },
+        onClick = choose,
+        modifier = Modifier.semantics { selected = chosen },
+        leadingIcon = slug?.let {
+            { Box(Modifier.size(36.dp), Alignment.Center) { Glyph(it.serviceIcon, null, Modifier.size(markSide(it) * 0.75f), color) } }
+        },
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
