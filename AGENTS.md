@@ -1,6 +1,6 @@
 # Harmonica
 
-An Android music player for Spotify and Subsonic, in Kotlin and Compose over a fork of sonora-core.
+An Android music player for Spotify, Deezer and Subsonic, in Kotlin and Compose over a fork of sonora-core.
 This first part is about Harmonica and wins wherever the two disagree. The second part, inherited
 from Sonora, is about the Rust core.
 
@@ -17,7 +17,8 @@ Read `docs/architecture.md` before changing how the parts of the app talk to eac
 
 ## Scope
 
-- **Spotify and Subsonic only.** The core carries other services, but the app does not offer them.
+- **Spotify, Deezer and Subsonic.** The core carries other services. They join one at a time, each when
+  asked for, and the app does not offer them until then.
 - The project is in alpha. Do not prepare releases or signed builds unless asked to. The steps are in
   `docs/building.md`.
 - Nothing that gets around a subscription, or that extracts or exports protected content.

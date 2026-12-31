@@ -1,5 +1,5 @@
 The marks of the services are trademarks of their owners and are used only to point at each service.
 
-- ic_spotify: from Simple Icons (https://simpleicons.org), released under CC0 1.0.
+- ic_spotify and ic_deezer: from Simple Icons (https://simpleicons.org), released under CC0 1.0.
 - ic_subsonic: the Subsonic logo as Sonora (https://github.com/sonorahq/sonora) ships it, reduced to a
   silhouette of one color.

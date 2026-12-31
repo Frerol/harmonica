@@ -572,6 +572,9 @@ fun AccountsSection(
         if (accounts.none { it.kind == SPOTIFY }) {
             Button(signInToSpotify, enabled = signingIn == null) { Text("Entrar no Spotify") }
         }
+        if (accounts.none { it.kind == DEEZER }) {
+            Button(core::signInToDeezer, enabled = signingIn == null) { Text("Entrar no Deezer") }
+        }
         if (accounts.none { it.kind == SUBSONIC }) {
             SubsonicForm(core, enabled = signingIn == null, onSubmit = signInToSubsonic)
         }

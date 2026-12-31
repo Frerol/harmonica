@@ -82,6 +82,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 const val SPOTIFY = "spotify"
 const val SUBSONIC = "subsonic"
+const val DEEZER = "deezer"
 
 /** What the core says when a server with headers of its own redirects to another host. */
 private const val LEFT_SERVER = "redirect leaves the server"
@@ -269,6 +270,10 @@ class Core(private val context: Context) {
     private val _signingIn = MutableStateFlow<String?>(null)
     val signingIn = _signingIn.asStateFlow()
 
+    /** What that sign-in waits for the listener to do. */
+    private val _question = MutableStateFlow<Question?>(null)
+    val question = _question.asStateFlow()
+
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val messages = _messages.asSharedFlow()
 
@@ -429,7 +434,18 @@ class Core(private val context: Context) {
             done = {},
         )
 
+    /** Signs in to Deezer on its own page, which [question] then holds. */
+    fun signInToDeezer() = signIn(DEEZER, SignInRequest.Secret, open = {}, done = {})
+
+    /** Answers the [question] of the sign-in under way. */
+    fun answerSignIn(answer: String) {
+        val slug = _signingIn.value ?: return
+        _question.value = null
+        sonora.answerSignIn(slug, answer)
+    }
+
     fun cancelSignIn() {
+        _question.value = null
         _signingIn.value?.let(sonora::cancelSignIn)
     }
 
@@ -459,22 +475,35 @@ class Core(private val context: Context) {
         open: (String) -> Unit,
         done: () -> Unit,
     ) {
-        val slug = sonora.services().firstOrNull { it.kind == kind }?.slug
-        if (slug == null || !_signingIn.compareAndSet(null, slug)) return
+        val service = sonora.services().firstOrNull { it.kind == kind } ?: return
+        val slug = service.slug
+        val page = service.web.takeIf { request == SignInRequest.Secret }
+        if (page != null && !showsPages()) {
+            _messages.tryEmit("O login precisa do WebView do Android, que falta neste aparelho.")
+            return
+        }
+        if (!_signingIn.compareAndSet(null, slug)) return
         val prompts = object : SignInPrompts {
             override fun prompt(prompt: SignInPrompt) {
                 when (prompt) {
                     is SignInPrompt.Url -> open(prompt.url)
                     is SignInPrompt.Window -> open(prompt.url)
+                    is SignInPrompt.Secret -> _question.value = page?.let(Question::Web)
+                    is SignInPrompt.Accounts -> _question.value = Question.Profile(prompt.choices)
                     else -> Log.w(TAG, "unexpected sign-in prompt for $slug")
                 }
             }
         }
         scope.launch {
             try {
-                val through = attempt("sign in to $slug") { sonora.signIn(slug, request, prompts) }
+                val through = attempt("sign in to $slug") {
+                    if (page != null) forgetPages()
+                    sonora.signIn(slug, request, prompts)
+                }
                 if (through) openLibrary(slug)
             } finally {
+                _question.value = null
+                if (page != null) forgetPages()
                 _signingIn.value = null
                 refreshAccounts()
                 done()

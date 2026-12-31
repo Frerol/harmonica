@@ -100,15 +100,23 @@ fun Cover(
 }
 
 val String.serviceIcon
-    @DrawableRes get() = if (this == SPOTIFY) R.drawable.ic_spotify else R.drawable.ic_subsonic
+    @DrawableRes get() = when (this) {
+        SPOTIFY -> R.drawable.ic_spotify
+        DEEZER -> R.drawable.ic_deezer
+        else -> R.drawable.ic_subsonic
+    }
 
 /** Says whose something is where things of several services stand side by side. */
 @Composable
 fun ServiceMark(slug: String, alpha: Float = 1f) = Glyph(
     slug.serviceIcon,
-    if (slug == SPOTIFY) "Do Spotify" else "Do Subsonic",
+    when (slug) {
+        SPOTIFY -> "Do Spotify"
+        DEEZER -> "Do Deezer"
+        else -> "Do Subsonic"
+    },
     // The submarine is wide and low, so it takes more room to look as large.
-    Modifier.size(if (slug == SPOTIFY) 14.dp else 18.dp),
+    Modifier.size(if (slug == SUBSONIC) 18.dp else 14.dp),
     MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
 )
 

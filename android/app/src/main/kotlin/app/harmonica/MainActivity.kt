@@ -213,5 +213,6 @@ private fun Home(
             BackHandler { navigator.playerOpen = false }
             shown?.let { PlayerScreen(core, it, open) { navigator.playerOpen = false } }
         }
+        SignInQuestion(core)
     }
 }

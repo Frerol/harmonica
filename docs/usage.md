@@ -22,6 +22,16 @@ A release and a debug build are separate apps, each with its own sign-ins and do
 
 A Premium account is required. The sign-in happens on Spotify's own page, so Harmonica never sees your password.
 
+## Signing in to Deezer
+
+1. Open **Ajustes** and, under **Contas**, tap **Entrar no Deezer** (Sign in to Deezer).
+2. Sign in on Deezer's page, which opens inside the app. The line at the top says whose page it is. It closes by itself once you are through.
+3. On a family plan, pick the profile to use.
+
+Use your email and password. Google does not allow its sign-in in pages shown inside an app, and others may refuse it too. An account made that way can get a password on Deezer's site.
+
+What you can hear, and in which quality, is up to your Deezer plan.
+
 ## Signing in to Subsonic
 
 1. Open **Ajustes** and, under **Contas**, fill in the server, username and password.
@@ -45,12 +55,12 @@ A server behind a reverse proxy or a gateway, such as Cloudflare Access, may wan
 - Playlists pinned in Spotify's own app come first in **Playlists**, with a pin beside the owner. The one played last in Harmonica leads, and those not played here yet follow, the latest pin first. Plays in other apps do not count. Pull the list down to read new pins. Pinning itself is done in Spotify's app.
 - Once you are signed in to more than one service, **Biblioteca** (Library) and **Busca** (Search) show them together. An icon on each item says where it is from. The button at the top shows the icon of the service on show, or **Todos** (All). Tap it to choose another one, and the app remembers the last choice. Changing it does not stop the music.
 - With **Todos** chosen, the library is sorted by name, with the pinned playlists first. With one service chosen, it keeps the order of that service.
-- The search takes from the results of each service in turn. If one cannot be searched, a line says so and the results of the other show all the same.
-- A list with songs of both services plays as one queue, each song from its own service. What both have shows up twice.
+- The search takes from the results of each service in turn. If one cannot be searched, a line says so and the results of the others show all the same.
+- A list with songs of several services plays as one queue, each song from its own service. What more than one has shows up once for each.
 - Pull a library list down to refresh it.
 - Tap a song to play the list from there on. The **…** menu, or a long press, shows the other options.
 - Tap the player at the bottom to open the full screen. The queue stands beside it on wide screens. Elsewhere, the button at the top right (**Fila**, Queue) shows it.
-- The shuffle button of the full-screen player turns shuffle on and off. For a playlist of Spotify there is a step in between, **Ordem aleatória inteligente** (Smart shuffle), shown by a spark in the icon. The page of such a playlist has a button with the same icon that starts it that way. Smart shuffle mixes songs Spotify suggests in with those of the playlist, and the queue marks them as **Recomendada** (Recommended). The playlist itself does not change. Starting an album, liked songs or anything of Subsonic goes back to plain shuffle.
+- The shuffle button of the full-screen player turns shuffle on and off. For a playlist of Spotify there is a step in between, **Ordem aleatória inteligente** (Smart shuffle), shown by a spark in the icon. The page of such a playlist has a button with the same icon that starts it that way. Smart shuffle mixes songs Spotify suggests in with those of the playlist, and the queue marks them as **Recomendada** (Recommended). The playlist itself does not change. Starting an album, liked songs or anything of another service goes back to plain shuffle.
 - After ten minutes on pause, the app ends its background service and the notification goes away.
 
 ## Sound quality and mobile data
@@ -60,9 +70,10 @@ The app follows the network Android is using. On a metered one, such as mobile d
 | Service | Wi-Fi | Metered network |
 | --- | --- | --- |
 | Spotify | Vorbis at 320 kbps | Vorbis at 160 kbps |
+| Deezer | The best your plan has, up to FLAC at 24 bits | MP3 at 320 kbps, or the best your plan has below it |
 | Subsonic | The original file | Opus at up to 160 kbps, converted by the server |
 
-To change them, open **Ajustes** and pick another quality under **No Wi-Fi** (On Wi-Fi) or **Em dados móveis** (On mobile data) of each service. The song that is playing loads again where it is.
+To change them, open **Ajustes** and pick another quality under **No Wi-Fi** (On Wi-Fi) or **Em dados móveis** (On mobile data) of each service. The song that is playing loads again where it is. The choices for Deezer do not depend on your plan: one that it does not include plays in the next lower quality it does.
 
 A change of network applies from the next song that loads. The full-screen player shows what is playing under the progress bar.
 
@@ -117,7 +128,7 @@ Under **Som** (Sound), **Normalizar o volume** (Normalize volume) brings songs t
 - **Little tested:** the app has been tried on one tablet with Android 17 and one phone with Android 13. Other devices, other versions of Android and mobile data have not been tried for real.
 - **No lossless Spotify:** the best quality is Vorbis at 320 kbps. On the desktop, Sonora plays lossless through Soloist, a player by Spotify that does not exist for Android.
 - **Refused Spotify accounts:** Spotify may deny audio keys to some accounts, even Premium ones. The core can play through the official app in that case, but Harmonica does not offer it yet.
-- **One account per service:** only one Spotify account and one Subsonic server can be added.
+- **One account per service:** only one Spotify account, one Deezer account and one Subsonic server can be added.
 - **Media buttons:** they work only after music has been started once from the app since it was opened.
 
 ## Troubleshooting

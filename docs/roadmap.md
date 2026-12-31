@@ -8,6 +8,8 @@ The order is a proposal, not a promise, and there are no dates. Each item says h
 - **M:** a new screen, or changes to several.
 - **L:** several screens, or parts that depend on each other.
 
+**Both** means Spotify and Subsonic. Deezer joined later, and which of these it has is still to be sorted in.
+
 Everything in stages 1 to 4 has its functions in the Rust core already, so it is work on the app alone. Stage 5 needs changes in the core.
 
 ## 1. Everyday listening
@@ -80,13 +82,19 @@ These are Harmonica's own, not taken from Sonora. The library, the search and th
 | Show a song, album or artist that both have only once, matched by name, artist and duration | L |
 | Playlists with songs of both, kept in Harmonica alone since neither service can hold the other's | L |
 
+## More services
+
+The core carries these too, and they join one at a time. Those that sign in on a page can use the one Deezer has.
+
+- YouTube Music, Apple Music, TIDAL, SoundCloud, Jellyfin and Plex
+
 ## Along the way
 
 - **Other languages.** Sonora speaks more than twenty and Harmonica only Brazilian Portuguese. The texts are written into the code, and moving them to Android's resources gets harder with every screen, so it is better done early. Size: M.
 
 ## Left out
 
-**By choice**, since the project is about Spotify and Subsonic: YouTube Music, Apple Music, TIDAL, Deezer, SoundCloud, Jellyfin, Plex and files on the device, with what only they offer, such as comments, waveforms, SponsorBlock and tag editing.
+**By choice**, since the project is about streaming services and servers: files on the device, with tag editing.
 
 **Because Android or the service does not allow it:**
 
